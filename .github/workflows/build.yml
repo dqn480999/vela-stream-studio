@@ -1,0 +1,60 @@
+name: build
+
+on:
+  push:
+  pull_request:
+
+jobs:
+  ubuntu:
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Install dependencies
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y \
+            build-essential cmake pkg-config git \
+            libsdl2-dev libgl1-mesa-dev \
+            libx11-dev libxext-dev libxcomposite-dev libxfixes-dev libxrandr-dev \
+            libpulse-dev \
+            libavcodec-dev libavformat-dev libavutil-dev libswscale-dev libswresample-dev
+          sudo apt-get install -y librnnoise-dev || true
+
+      - name: Configure
+        run: |
+          cmake -S . -B build \
+            -DCMAKE_BUILD_TYPE=Release \
+            -DVELA_NATIVE=OFF \
+            -DVELA_LTO=ON
+
+      - name: Build
+        run: cmake --build build --parallel "$(nproc)"
+
+  arch:
+    if: github.event_name == 'push'
+    runs-on: ubuntu-24.04
+    container: archlinux:base-devel
+    steps:
+      - name: Install dependencies
+        run: |
+          pacman -Syu --noconfirm --needed \
+            git cmake pkgconf \
+            sdl2 mesa \
+            libx11 libxext libxcomposite libxfixes libxrandr \
+            libpulse ffmpeg rnnoise
+
+      - name: Checkout
+        run: |
+          git clone --depth 1 --branch "${GITHUB_REF_NAME}" \
+            "https://github.com/${GITHUB_REPOSITORY}.git" /src
+
+      - name: Configure
+        run: |
+          cmake -S /src -B /src/build \
+            -DCMAKE_BUILD_TYPE=Release \
+            -DVELA_NATIVE=OFF \
+            -DVELA_LTO=ON
+
+      - name: Build
+        run: cmake --build /src/build --parallel "$(nproc)"

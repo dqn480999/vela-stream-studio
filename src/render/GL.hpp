@@ -1,0 +1,78 @@
+#pragma once
+
+#include <GL/gl.h>
+#include <GL/glext.h>
+
+extern PFNGLGENBUFFERSPROC vela_glGenBuffers;
+extern PFNGLBINDBUFFERPROC vela_glBindBuffer;
+extern PFNGLBUFFERDATAPROC vela_glBufferData;
+extern PFNGLBUFFERSUBDATAPROC vela_glBufferSubData;
+extern PFNGLDELETEBUFFERSPROC vela_glDeleteBuffers;
+extern PFNGLCREATESHADERPROC vela_glCreateShader;
+extern PFNGLSHADERSOURCEPROC vela_glShaderSource;
+extern PFNGLCOMPILESHADERPROC vela_glCompileShader;
+extern PFNGLGETSHADERIVPROC vela_glGetShaderiv;
+extern PFNGLGETSHADERINFOLOGPROC vela_glGetShaderInfoLog;
+extern PFNGLCREATEPROGRAMPROC vela_glCreateProgram;
+extern PFNGLATTACHSHADERPROC vela_glAttachShader;
+extern PFNGLLINKPROGRAMPROC vela_glLinkProgram;
+extern PFNGLGETPROGRAMIVPROC vela_glGetProgramiv;
+extern PFNGLGETPROGRAMINFOLOGPROC vela_glGetProgramInfoLog;
+extern PFNGLUSEPROGRAMPROC vela_glUseProgram;
+extern PFNGLDELETESHADERPROC vela_glDeleteShader;
+extern PFNGLDELETEPROGRAMPROC vela_glDeleteProgram;
+extern PFNGLGETUNIFORMLOCATIONPROC vela_glGetUniformLocation;
+extern PFNGLUNIFORM1IPROC vela_glUniform1i;
+extern PFNGLUNIFORM1FPROC vela_glUniform1f;
+extern PFNGLUNIFORM4FPROC vela_glUniform4f;
+extern PFNGLUNIFORMMATRIX4FVPROC vela_glUniformMatrix4fv;
+extern PFNGLGENVERTEXARRAYSPROC vela_glGenVertexArrays;
+extern PFNGLBINDVERTEXARRAYPROC vela_glBindVertexArray;
+extern PFNGLDELETEVERTEXARRAYSPROC vela_glDeleteVertexArrays;
+extern PFNGLENABLEVERTEXATTRIBARRAYPROC vela_glEnableVertexAttribArray;
+extern PFNGLVERTEXATTRIBPOINTERPROC vela_glVertexAttribPointer;
+extern PFNGLACTIVETEXTUREPROC vela_glActiveTexture;
+extern PFNGLGENERATEMIPMAPPROC vela_glGenerateMipmap;
+extern PFNGLGENFRAMEBUFFERSPROC vela_glGenFramebuffers;
+extern PFNGLBINDFRAMEBUFFERPROC vela_glBindFramebuffer;
+extern PFNGLFRAMEBUFFERTEXTURE2DPROC vela_glFramebufferTexture2D;
+extern PFNGLCHECKFRAMEBUFFERSTATUSPROC vela_glCheckFramebufferStatus;
+extern PFNGLDELETEFRAMEBUFFERSPROC vela_glDeleteFramebuffers;
+
+#define glGenBuffers vela_glGenBuffers
+#define glBindBuffer vela_glBindBuffer
+#define glBufferData vela_glBufferData
+#define glBufferSubData vela_glBufferSubData
+#define glDeleteBuffers vela_glDeleteBuffers
+#define glCreateShader vela_glCreateShader
+#define glShaderSource vela_glShaderSource
+#define glCompileShader vela_glCompileShader
+#define glGetShaderiv vela_glGetShaderiv
+#define glGetShaderInfoLog vela_glGetShaderInfoLog
+#define glCreateProgram vela_glCreateProgram
+#define glAttachShader vela_glAttachShader
+#define glLinkProgram vela_glLinkProgram
+#define glGetProgramiv vela_glGetProgramiv
+#define glGetProgramInfoLog vela_glGetProgramInfoLog
+#define glUseProgram vela_glUseProgram
+#define glDeleteShader vela_glDeleteShader
+#define glDeleteProgram vela_glDeleteProgram
+#define glGetUniformLocation vela_glGetUniformLocation
+#define glUniform1i vela_glUniform1i
+#define glUniform1f vela_glUniform1f
+#define glUniform4f vela_glUniform4f
+#define glUniformMatrix4fv vela_glUniformMatrix4fv
+#define glGenVertexArrays vela_glGenVertexArrays
+#define glBindVertexArray vela_glBindVertexArray
+#define glDeleteVertexArrays vela_glDeleteVertexArrays
+#define glEnableVertexAttribArray vela_glEnableVertexAttribArray
+#define glVertexAttribPointer vela_glVertexAttribPointer
+#define glActiveTexture vela_glActiveTexture
+#define glGenerateMipmap vela_glGenerateMipmap
+#define glGenFramebuffers vela_glGenFramebuffers
+#define glBindFramebuffer vela_glBindFramebuffer
+#define glFramebufferTexture2D vela_glFramebufferTexture2D
+#define glCheckFramebufferStatus vela_glCheckFramebufferStatus
+#define glDeleteFramebuffers vela_glDeleteFramebuffers
+
+bool velaGlLoad();

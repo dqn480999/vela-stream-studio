@@ -1,0 +1,12 @@
+[Desktop Entry]
+Type=Application
+Name=Vela Stream Studio
+GenericName=Streaming Studio
+Comment=Native Linux streaming studio for Twitch
+Exec=vela
+Icon=vela
+Terminal=false
+Categories=AudioVideo;Video;Recorder;
+Keywords=stream;streaming;twitch;obs;record;capture;screen;
+StartupNotify=true
+StartupWMClass=vela

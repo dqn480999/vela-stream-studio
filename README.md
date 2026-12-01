@@ -1,0 +1,199 @@
+# Vela Stream Studio
+
+Vela is a native Linux app for streaming to Twitch. It handles scenes, screen
+and window capture, audio mixing, recording, and RTMP output without a browser
+or Electron runtime.
+
+![Vela Stream Studio](docs/screenshot.png)
+
+It is deliberately small: one window, a few source types, and the settings most
+streams actually use. The compositor runs on OpenGL, capture and audio run on
+their own threads, and the encoder writes through FFmpeg.
+
+## What it does
+
+- Scenes with color, image, display capture, and window capture sources
+- Move, resize, rotate, flip, and fade sources
+- Twitch over RTMP or RTMPS, or any custom RTMP server
+- Record to MKV, MP4, or FLV
+- Desktop and microphone audio with volume, mute, and RNNoise suppression
+- Saved scenes, audio devices, encoder settings, and window layout
+- `F9` to go live, `F10` to record
+
+## Requirements
+
+- Linux with an X11 session. Wayland capture is not supported yet.
+- OpenGL 3.3
+- SDL2
+- FFmpeg with libx264 and AAC
+- Xlib, Xext, XComposite, XFixes, XRandR
+- PulseAudio or PipeWire with `pipewire-pulse`
+- RNNoise is optional and only disables microphone suppression if missing
+
+Vela forces the SDL X11 backend, so it will not start without `DISPLAY`.
+
+## Build and run
+
+```bash
+git clone https://github.com/dqn480999/vela-stream-studio.git
+cd vela-stream-studio
+./build.sh --run
+```
+
+`build.sh` installs missing development packages with `pacman`, `apt-get`, or
+`dnf`, then builds with LTO and `-march=native`.
+
+To install the binary, icon, and desktop entry into `~/.local`:
+
+```bash
+./install.sh
+```
+
+Manual build:
+
+```bash
+cmake -S . -B build -DCMAKE_BUILD_TYPE=Release -DVELA_NATIVE=ON
+cmake --build build --parallel "$(nproc)"
+./build/vela
+```
+
+## Streaming to Twitch
+
+1. Open `Tools > Settings > Stream`.
+2. Click `Open Twitch Dashboard`.
+3. Copy the primary stream key from the dashboard.
+4. Paste it into Vela and close the settings window.
+5. Click `Go Live` or press `F9`.
+
+The key is stored in `~/.config/vela/config.json` with mode `0600`. It is
+masked in the UI, the log, and FFmpeg error messages.
+
+For another RTMP service, select `Custom RTMP / RTMPS server`, enter the base
+URL (for example `rtmp://192.168.1.10:1935/live`), and paste the key as usual.
+Vela appends the key to that URL.
+
+A channel name is optional. It is only used by `Stream > Open Twitch Chat`.
+
+## Using it
+
+**Scenes.** `+ New Scene` adds an empty scene. The list on the left switches
+between them.
+
+**Sources.** `+ Add Source` adds a color, image, display capture, or window
+capture. Sources are drawn from bottom to top; the list shows the top one
+first. Right-click a source to rename, duplicate, reorder, or delete it.
+
+**Transform.** Select a source and edit position, size, rotation, opacity, or
+flips in the Properties panel. `Fit to canvas` and `Center` are shortcuts for
+common placements.
+
+**Display capture** records the whole monitor, including the Vela window. Use
+window capture when you want to show a specific application.
+
+**Window capture** stores the X11 window id. If the window is closed or
+recreated, pick it again from the list.
+
+**Audio.** The mixer has two channels: Desktop Audio captures the monitor of
+the selected output device, and Microphone captures the selected input. Both
+have volume and mute. The microphone also has RNNoise suppression when the
+library was available at build time.
+
+**Recording.** Recordings go to the configured folder and use a timestamp in
+the filename. MKV is the default because it remains readable if the app or
+system crashes. MP4 and FLV are also available.
+
+Streaming and recording can run together. They use separate encoders, so expect
+roughly double the encoding cost.
+
+## Keyboard shortcuts
+
+| Key | Action |
+| --- | --- |
+| `F9` | Start or stop streaming |
+| `F10` | Start or stop recording |
+| `Ctrl+S` | Save settings |
+
+## Files
+
+| Path | Contents |
+| --- | --- |
+| `~/.config/vela/config.json` | Scenes, audio, encoder, stream, and recording settings |
+| `~/.config/vela/imgui.ini` | Docked window layout |
+| `~/.local/state/vela/vela.log` | Application log |
+| `~/Videos/Vela` | Default recording folder |
+
+The config and log files are created with owner-only permissions.
+
+## Known limitations
+
+- X11 only. Display and window capture do not work on native Wayland.
+- Software x264 only. There is no NVENC or VAAPI yet.
+- No scene transitions, media sources, browser sources, text sources, or filters.
+- Window capture is tied to the X11 window id and does not reattach by title.
+- Desktop and microphone clocks are not resampled, so very long sessions can
+  drift.
+- Streaming while recording encodes the video twice.
+- Twitch uses a pasted stream key. There is no OAuth flow.
+
+## Troubleshooting
+
+**"No X11 display found"**
+
+Start Vela inside an X11 session. On Wayland, log into an X11 session first.
+
+**The preview is black for display capture**
+
+Display capture sees the whole monitor, including Vela itself. This is normal
+on X11. Use window capture or minimize Vela while testing.
+
+**Window capture is black**
+
+Make sure the window still exists. If it was restarted, add it again from the
+window list.
+
+**No audio**
+
+Open the audio mixer, press `Refresh devices`, and choose the devices
+explicitly. Check that PipeWire or PulseAudio is running.
+
+**"RNNoise missing"**
+
+Install `rnnoise` on Arch or `librnnoise-dev` on Debian/Ubuntu and rebuild.
+
+## Project layout
+
+```
+src/core      application loop, config, logging, paths
+src/render    OpenGL loader, textures, shaders, framebuffer, compositor
+src/capture   X11 screen and window capture, monitor and window lists
+src/scene     source implementations and runtime scene sync
+src/audio     PulseAudio devices, capture threads, mixer, RNNoise
+src/encode    FFmpeg H.264/AAC output session
+src/stream    Twitch URLs and stream/record controller
+src/ui        Dear ImGui interface and file browser
+third_party   Dear ImGui, nlohmann/json, stb_image
+data          desktop entry and icon
+docs          screenshot and demo art
+```
+
+[AI_HANDOFF.md](AI_HANDOFF.md) has the architecture notes, threading details,
+test results, and extension guide.
+
+## License
+
+MIT for the project. Third-party components keep their own licenses:
+
+- Dear ImGui: MIT
+- nlohmann/json: MIT
+- stb_image: public domain / MIT
+- SDL2: zlib
+- FFmpeg, x264, PulseAudio, RNNoise: their respective licenses
+
+If you distribute a compiled binary, check the licenses of the system FFmpeg
+build you link against. A build with libx264 is GPL.
+
+## Status
+
+0.1.0 works for local recording and Twitch streaming on X11. It has been built
+and tested on Arch and is covered by a basic Ubuntu/Arch CI build. Real Twitch
+output still needs a test with a live key. See `AI_HANDOFF.md` for the rest.

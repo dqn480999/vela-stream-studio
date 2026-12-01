@@ -1,0 +1,43 @@
+# Build output
+build/
+build-*/
+cmake-build-*/
+.cache/
+compile_commands.json
+
+# Compiled objects and libraries
+*.o
+*.a
+*.so
+*.so.*
+*.dylib
+*.exe
+
+# Local recordings and captures
+*.mkv
+*.mp4
+*.flv
+*.webm
+*.mov
+*.wav
+
+# Runtime output
+*.log
+config.json
+imgui.ini
+
+# Editor and OS files
+.idea/
+.vscode/
+.clangd/
+*.swp
+*.swo
+*~
+.DS_Store
+Thumbs.db
+
+# Secrets
+.env
+.env.*
+*.pem
+*.key

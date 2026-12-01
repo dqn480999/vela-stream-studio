@@ -13,5 +13,6 @@ std::string imguiIni();
 std::string recordingsDir();
 std::string expand(const std::string& path);
 void ensureDirs();
+bool openPath(const std::string& path);
 
 }

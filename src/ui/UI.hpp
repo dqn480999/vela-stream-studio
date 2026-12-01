@@ -3,6 +3,7 @@
 #include "capture/X11Info.hpp"
 #include "core/Config.hpp"
 #include "ui/FileBrowser.hpp"
+#include "ui/PixelUI.hpp"
 
 #include <string>
 #include <vector>
@@ -24,6 +25,7 @@ public:
 
 private:
     void drawMenuBar(Application& app);
+    void drawTopBar(Application& app);
     void drawScenes(Application& app);
     void drawSources(Application& app);
     void drawPreview(Application& app);
@@ -33,6 +35,14 @@ private:
     void drawGoLive(Application& app);
     void drawRenameDialog(Application& app);
     void drawNotifications();
+
+    void settingsVideo(Application& app);
+    void settingsAudio(Application& app);
+    void settingsEncoder(Application& app);
+    void settingsStream(Application& app);
+    void settingsRecording(Application& app);
+    void settingsControls(Application& app);
+    void settingsAbout(Application& app);
 
     void buildLayout(unsigned int dockspaceId);
     void refreshWindows(bool force);
@@ -60,7 +70,8 @@ private:
     bool settingsRequested_ = false;
     bool goLiveRequested_ = false;
     bool renameRequested_ = false;
-    int settingsTabRequest_ = -1;
+    int settingsCategory_ = 0;
+    int settingsCategoryRequest_ = -1;
 
     bool showStreamKey_ = false;
     bool goLiveKeyLoaded_ = false;

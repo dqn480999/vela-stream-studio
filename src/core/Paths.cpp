@@ -2,7 +2,9 @@
 
 #include <cstdlib>
 #include <filesystem>
+#include <sys/wait.h>
 #include <system_error>
+#include <unistd.h>
 
 namespace fs = std::filesystem;
 
@@ -70,6 +72,24 @@ void ensureDirs()
     fs::create_directories(configDir(), ec);
     fs::create_directories(stateDir(), ec);
     fs::create_directories(recordingsDir(), ec);
+}
+
+bool openPath(const std::string& path)
+{
+    if (path.empty())
+        return false;
+
+    const pid_t pid = ::fork();
+    if (pid < 0)
+        return false;
+    if (pid == 0) {
+        ::execlp("xdg-open", "xdg-open", path.c_str(), static_cast<char*>(nullptr));
+        ::_exit(127);
+    }
+
+    int status = 0;
+    ::waitpid(pid, &status, 0);
+    return WIFEXITED(status) && WEXITSTATUS(status) == 0;
 }
 
 }

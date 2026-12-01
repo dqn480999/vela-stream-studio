@@ -11,7 +11,7 @@ exists, how it fits together, what was tested, and where the rough edges are.
 - PulseAudio / PipeWire for audio
 - RNNoise optional
 - MIT for the project, third-party licenses listed in the README
-- Version 0.1.0
+- Version 0.2.0
 
 Vela is not an OBS fork. It is a small app with one window and a limited set of
 sources. The code is intentionally comment-free. Design notes live here.
@@ -33,6 +33,9 @@ GTX 970, X11, PipeWire, one analog output, and one analog input.
   stereo.
 - UI: scenes, sources, properties, audio mixer, Go Live, settings, toasts,
   docking, clean exit via the window manager and SIGTERM
+- Pixel UI, custom buttons, icons, badges, fonts, new logo, settings categories
+- Console mode: banner, menu, video/encoder/stream/audio/recording/scene
+  screens, diagnostics, and launching the GUI
 - Idle CPU around 36% of one core at 1080p30 with display capture, about 150 MB
   RSS
 
@@ -114,7 +117,8 @@ when it is actually new.
 ## Code map
 
 ```
-src/main.cpp                 XInitThreads and Application
+src/main.cpp                 argument parsing, XInitThreads, GUI or console
+src/cli/ConsoleApp.*         terminal setup menu
 src/core/Application.*       window, GL context, loop, scene/output orchestration
 src/core/Config.*            config structs, defaults, JSON read/write
 src/core/Log.*               logger, file permissions
@@ -133,7 +137,9 @@ src/encode/OutputSession.*   encoder, muxer, writer thread
 src/stream/Twitch.*          ingest list, URL building, dashboard/chat
 src/stream/StreamController.* stream and recording sessions
 src/ui/UI.*                  ImGui windows and actions
+src/ui/PixelUI.*             pixel theme, fonts, buttons, icons, badges, logo
 src/ui/FileBrowser.*         in-app file and folder picker
+third_party/fonts/           Pixelify Sans and Press Start 2P (SIL OFL)
 ```
 
 ## Capture notes
@@ -201,17 +207,45 @@ is no adaptive resampling, so long sessions can drift.
 
 ## UI notes
 
-- The docking layout is built once when `imgui.ini` does not exist.
-- The panel names are `Scenes`, `Sources`, `Preview`, `Properties`, and
+- The interface is pixel-art by design. `PixelUI.cpp` has the palette, material
+  style, custom button drawing, pixel icon masks, badges, toggles, segmented
+  level meters, and the logo tile.
+- Fonts are Pixelify Sans (body, small, heading, display) and Press Start 2P
+  (wordmark). Both have Cyrillic glyphs. They live in `third_party/fonts` and
+  are installed to `share/vela/fonts`. At runtime the loader checks
+  `VELA_FONT_DIR`, the executable directory, `third_party/fonts`, the current
+  directory, and the system share paths. Do not remove the fallback to the
+  default ImGui font.
+- The docking layout is built once when `imgui.ini` does not exist. The top bar
+  adds 64 px above the dock space, so the bottom audio panel needs a slightly
+  larger split than before.
+- Panel names are `Scenes`, `Sources`, `Preview`, `Properties`, and
   `Audio Mixer`.
 - `ImTextureID` is `ImU64` in this ImGui version. Cast texture ids directly.
-- Fonts are loaded from Noto Sans, DejaVu Sans, or Liberation Sans with the
-  Cyrillic range. Keep that range: the owner writes in Russian.
-- The UI text is English.
+- Custom buttons use `FindRenderedTextEnd`, so `BROWSE###image` shows `BROWSE`
+  and keeps a stable id. Use the `###` suffix when the same visible label would
+  appear more than once in a window.
 - Avoid full-width labelled ImGui controls. Labels are drawn to the right and
   get clipped in the narrow docks. Put the label above and use a `##` id, or
   reserve space for the label.
 - The file picker is part of the app. There is no GTK or portal dependency.
+- The window icon is generated as a 16x16 pixel grid in `Application.cpp`.
+  `data/vela.svg` uses the same design.
+
+## Console mode
+
+`vela --console`, `-c`, or `--tui` runs `ConsoleApp`. It does not create a window,
+a GL context, or an audio engine. It loads the same JSON config, shows an ANSI
+banner and a numbered menu, and saves changes directly.
+
+Screens: video presets/custom, encoder presets and bitrate, stream ingest/key,
+audio device selection, recording folder and format, scenes, diagnostics. Option
+1 saves the config and returns `ConsoleResult::LaunchGui`, then `main` starts the
+normal application. The key input uses `termios` to disable echo. Diagnostics use
+`listMonitors()` and `queryAudioDevices()`, so they can take a couple of seconds.
+
+If you add a config field, update `ConsoleApp` as well as the GUI and
+`ConfigStore`.
 
 ## Config
 
@@ -310,6 +344,7 @@ ffprobe -v error \
 ## Release notes
 
 - The repository is public at `https://github.com/dqn480999/vela-stream-studio`.
+- Current release tag is `v0.2.0`.
 - Do not commit `build/`, recordings, local configs, or logs.
 - `.gitignore` covers the usual artifacts. `.gitattributes` marks the vendored
   Dear ImGui tree so GitHub does not count it as first-party code.

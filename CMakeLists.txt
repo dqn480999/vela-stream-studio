@@ -1,5 +1,5 @@
 cmake_minimum_required(VERSION 3.20)
-project(vela VERSION 0.1.0 LANGUAGES C CXX)
+project(vela VERSION 0.2.0 LANGUAGES C CXX)
 
 set(CMAKE_CXX_STANDARD 20)
 set(CMAKE_CXX_STANDARD_REQUIRED ON)
@@ -50,6 +50,7 @@ endif()
 
 set(VELA_SOURCES
     src/main.cpp
+    src/cli/ConsoleApp.cpp
     src/core/Application.cpp
     src/core/Config.cpp
     src/core/Log.cpp
@@ -68,6 +69,7 @@ set(VELA_SOURCES
     src/stream/Twitch.cpp
     src/stream/StreamController.cpp
     src/ui/UI.cpp
+    src/ui/PixelUI.cpp
     src/ui/FileBrowser.cpp
 )
 
@@ -133,3 +135,4 @@ target_link_libraries(vela PRIVATE
 )
 
 install(TARGETS vela RUNTIME DESTINATION bin)
+install(DIRECTORY third_party/fonts DESTINATION share/vela)

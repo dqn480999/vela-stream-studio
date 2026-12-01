@@ -47,56 +47,68 @@ std::string redactStreamUrls(std::string message)
 
 SDL_Surface* createWindowIcon()
 {
-    const int size = 128;
+    const int grid = 16;
+    const int scale = 8;
+    const int size = grid * scale;
     SDL_Surface* surface = SDL_CreateRGBSurfaceWithFormat(0, size, size, 32, SDL_PIXELFORMAT_RGBA32);
     if (!surface)
         return nullptr;
 
+    SDL_FillRect(surface, nullptr, 0);
     auto* pixels = static_cast<uint32_t*>(surface->pixels);
-    const float center = size * 0.5f;
-    const float half = size * 0.5f - 8.0f;
-    const float radius = 26.0f;
+    static const int playWidths[9] = { 2, 3, 4, 5, 6, 5, 4, 3, 2 };
 
-    const float ax = 50.0f;
-    const float bx = 50.0f;
-    const float cx = 100.0f;
-    const float ay = 30.0f;
-    const float by = 98.0f;
-    const float cy = 64.0f;
-
-    for (int y = 0; y < size; ++y) {
-        for (int x = 0; x < size; ++x) {
-            const float dx = std::max(std::fabs(static_cast<float>(x) + 0.5f - center) - (half - radius), 0.0f);
-            const float dy = std::max(std::fabs(static_cast<float>(y) + 0.5f - center) - (half - radius), 0.0f);
-            const bool inside = dx * dx + dy * dy <= radius * radius;
-
+    for (int by = 0; by < grid; ++by) {
+        for (int bx = 0; bx < grid; ++bx) {
             uint8_t red = 0;
             uint8_t green = 0;
             uint8_t blue = 0;
             uint8_t alpha = 0;
 
-            if (inside) {
-                const float t = (static_cast<float>(x + y) / static_cast<float>(size * 2 - 2));
-                red = static_cast<uint8_t>(124.0f + (34.0f - 124.0f) * t);
-                green = static_cast<uint8_t>(92.0f + (211.0f - 92.0f) * t);
-                blue = static_cast<uint8_t>(255.0f + (238.0f - 255.0f) * t);
+            const bool corner = (bx == 0 || bx == grid - 1) && (by == 0 || by == grid - 1);
+            const bool border = bx == 0 || bx == grid - 1 || by == 0 || by == grid - 1;
+
+            if (corner) {
+                alpha = 0;
+            } else if (border) {
+                red = 11;
+                green = 9;
+                blue = 20;
+                alpha = 255;
+            } else {
+                const float t = static_cast<float>(bx + by - 2) / static_cast<float>((grid - 2) * 2);
+                if (t < 0.5f) {
+                    const float k = t * 2.0f;
+                    red = static_cast<uint8_t>(124.0f + (87.0f - 124.0f) * k);
+                    green = static_cast<uint8_t>(92.0f + (166.0f - 92.0f) * k);
+                    blue = static_cast<uint8_t>(255.0f);
+                } else {
+                    const float k = (t - 0.5f) * 2.0f;
+                    red = static_cast<uint8_t>(87.0f + (52.0f - 87.0f) * k);
+                    green = static_cast<uint8_t>(166.0f + (230.0f - 166.0f) * k);
+                    blue = static_cast<uint8_t>(255.0f + (168.0f - 255.0f) * k);
+                }
                 alpha = 255;
 
-                const float px = static_cast<float>(x) + 0.5f;
-                const float py = static_cast<float>(y) + 0.5f;
-                const float d1 = (px - bx) * (ay - by) - (ax - bx) * (py - by);
-                const float d2 = (px - cx) * (by - cy) - (bx - cx) * (py - cy);
-                const float d3 = (px - ax) * (cy - ay) - (cx - ax) * (py - ay);
-                const bool hasNegative = d1 < 0.0f || d2 < 0.0f || d3 < 0.0f;
-                const bool hasPositive = d1 > 0.0f || d2 > 0.0f || d3 > 0.0f;
-                if (!(hasNegative && hasPositive)) {
-                    red = 255;
-                    green = 255;
-                    blue = 255;
+                const int row = by - 4;
+                if (row >= 0 && row < 9) {
+                    const int width = playWidths[row];
+                    if (bx >= 5 && bx < 5 + width) {
+                        red = 255;
+                        green = 255;
+                        blue = 255;
+                    }
                 }
             }
 
-            pixels[static_cast<size_t>(y) * size + x] = SDL_MapRGBA(surface->format, red, green, blue, alpha);
+            const uint32_t value = SDL_MapRGBA(surface->format, red, green, blue, alpha);
+            for (int py = 0; py < scale; ++py) {
+                for (int px = 0; px < scale; ++px) {
+                    const int x = bx * scale + px;
+                    const int y = by * scale + py;
+                    pixels[static_cast<size_t>(y) * size + x] = value;
+                }
+            }
         }
     }
     return surface;

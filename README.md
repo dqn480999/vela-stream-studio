@@ -2,7 +2,8 @@
 
 Vela is a native Linux app for streaming to Twitch. It handles scenes, screen
 and window capture, audio mixing, recording, and RTMP output without a browser
-or Electron runtime.
+or Electron runtime. The interface uses a pixel-art style with bundled fonts
+and hand-drawn pixel icons.
 
 ![Vela Stream Studio](docs/screenshot.png)
 
@@ -18,6 +19,8 @@ their own threads, and the encoder writes through FFmpeg.
 - Record to MKV, MP4, or FLV
 - Desktop and microphone audio with volume, mute, and RNNoise suppression
 - Saved scenes, audio devices, encoder settings, and window layout
+- Settings presets for 720p, 1080p, and 1440p, plus suggested bitrates
+- Terminal setup mode with `vela --console`
 - `F9` to go live, `F10` to record
 
 ## Requirements
@@ -57,6 +60,36 @@ cmake --build build --parallel "$(nproc)"
 ./build/vela
 ```
 
+Command line options:
+
+```bash
+vela --console   # terminal setup menu
+vela --help
+vela --version
+```
+
+## Console mode
+
+`vela --console` opens a terminal menu with an ASCII logo. It can change video,
+encoder, stream, audio, recording, and scene settings without starting the GUI.
+Everything is saved to the same configuration file, and option 1 starts the
+graphical interface afterwards.
+
+```text
+  ██╗   ██╗███████╗██╗      █████╗
+  ██║   ██║██╔════╝██║     ██╔══██╗
+  ██║   ██║█████╗  ██║     ███████║
+  ╚██╗ ██╔╝██╔══╝  ██║     ██╔══██║
+   ╚████╔╝ ███████╗███████╗██║  ██║
+    ╚═══╝  ╚══════╝╚══════╝╚═╝  ╚═╝
+
+  [1] Start GUI            [5] Audio devices
+  [2] Video                [6] Recording
+  [3] Encoder              [7] Scenes
+  [4] Stream / Twitch      [8] Diagnostics
+                           [9] Save and exit
+```
+
 ## Streaming to Twitch
 
 1. Open `Tools > Settings > Stream`.
@@ -75,6 +108,13 @@ Vela appends the key to that URL.
 A channel name is optional. It is only used by `Stream > Open Twitch Chat`.
 
 ## Using it
+
+**Settings.** Open `Tools > Settings` or the gear button. The window has
+categories for video, audio, encoder, stream, recording, controls, and about.
+Video has resolution presets. Encoder shows a suggested bitrate based on the
+current output size and frame rate, with battery, balanced, and quality
+shortcuts. Controls has a layout reset and shortcuts to the config folder,
+log, and recordings.
 
 **Scenes.** `+ New Scene` adds an empty scene. The list on the left switches
 between them.
@@ -170,8 +210,9 @@ src/scene     source implementations and runtime scene sync
 src/audio     PulseAudio devices, capture threads, mixer, RNNoise
 src/encode    FFmpeg H.264/AAC output session
 src/stream    Twitch URLs and stream/record controller
-src/ui        Dear ImGui interface and file browser
-third_party   Dear ImGui, nlohmann/json, stb_image
+src/cli       terminal setup menu
+src/ui        Dear ImGui pixel interface, theme, widgets, file browser
+third_party   Dear ImGui, nlohmann/json, stb_image, pixel fonts
 data          desktop entry and icon
 docs          screenshot and demo art
 ```
@@ -186,6 +227,8 @@ MIT for the project. Third-party components keep their own licenses:
 - Dear ImGui: MIT
 - nlohmann/json: MIT
 - stb_image: public domain / MIT
+- Pixelify Sans: SIL Open Font License 1.1
+- Press Start 2P: SIL Open Font License 1.1
 - SDL2: zlib
 - FFmpeg, x264, PulseAudio, RNNoise: their respective licenses
 
@@ -194,6 +237,6 @@ build you link against. A build with libx264 is GPL.
 
 ## Status
 
-0.1.0 works for local recording and Twitch streaming on X11. It has been built
+0.2.0 works for local recording and Twitch streaming on X11. It has been built
 and tested on Arch and is covered by a basic Ubuntu/Arch CI build. Real Twitch
 output still needs a test with a live key. See `AI_HANDOFF.md` for the rest.

@@ -1,5 +1,18 @@
 # Changelog
 
+## 0.2.0
+
+- Pixel-art interface with custom buttons, icons, section headers, badges, and
+  a new application logo
+- Bundled Pixelify Sans and Press Start 2P fonts with Cyrillic coverage
+- Redesigned top bar with live status, scene badge, and quick stream controls
+- New settings window with categories, resolution presets, bitrate suggestions,
+  and audio device selection
+- Console setup mode: `vela --console`
+- `--help` and `--version` flags
+- Quick actions for resetting the layout and opening config, logs, and recordings
+- Removed the build path from the binary
+
 ## 0.1.0
 
 Initial release.

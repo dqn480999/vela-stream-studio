@@ -6,6 +6,7 @@
 #include "core/Log.hpp"
 #include "core/Paths.hpp"
 #include "stream/Twitch.hpp"
+#include "ui/PixelUI.hpp"
 
 #include <imgui.h>
 #include <imgui_impl_opengl3.h>
@@ -21,100 +22,34 @@
 #include <cstring>
 #include <filesystem>
 #include <string>
+#include <system_error>
 
 namespace vela {
 
 namespace {
 
-const ImVec4 kAccent(0.49f, 0.36f, 1.00f, 1.00f);
-const ImVec4 kAccentHover(0.57f, 0.45f, 1.00f, 1.00f);
-const ImVec4 kDanger(0.94f, 0.28f, 0.36f, 1.00f);
-const ImVec4 kSuccess(0.30f, 0.85f, 0.55f, 1.00f);
-const ImVec4 kWarning(0.98f, 0.70f, 0.25f, 1.00f);
+using pixel::Accent;
+using pixel::Accent2;
+using pixel::Border;
+using pixel::Danger;
+using pixel::Ink;
+using pixel::Muted;
+using pixel::Panel;
+using pixel::Panel2;
+using pixel::Pink;
+using pixel::Text;
+using pixel::Warning;
 
-void applyTheme()
-{
-    ImGui::StyleColorsDark();
-    ImGuiStyle& style = ImGui::GetStyle();
-    style.WindowRounding = 8.0f;
-    style.ChildRounding = 6.0f;
-    style.FrameRounding = 5.0f;
-    style.PopupRounding = 8.0f;
-    style.ScrollbarRounding = 8.0f;
-    style.GrabRounding = 5.0f;
-    style.TabRounding = 6.0f;
-    style.WindowPadding = ImVec2(12.0f, 10.0f);
-    style.FramePadding = ImVec2(9.0f, 5.0f);
-    style.ItemSpacing = ImVec2(8.0f, 6.0f);
-    style.ItemInnerSpacing = ImVec2(6.0f, 4.0f);
-    style.WindowBorderSize = 1.0f;
-    style.FrameBorderSize = 0.0f;
-    style.PopupBorderSize = 1.0f;
-    style.ScrollbarSize = 12.0f;
-    style.GrabMinSize = 10.0f;
-
-    ImVec4* colors = style.Colors;
-    colors[ImGuiCol_Text] = ImVec4(0.91f, 0.91f, 0.96f, 1.00f);
-    colors[ImGuiCol_TextDisabled] = ImVec4(0.45f, 0.45f, 0.58f, 1.00f);
-    colors[ImGuiCol_WindowBg] = ImVec4(0.075f, 0.075f, 0.110f, 1.00f);
-    colors[ImGuiCol_ChildBg] = ImVec4(0.065f, 0.065f, 0.095f, 1.00f);
-    colors[ImGuiCol_PopupBg] = ImVec4(0.100f, 0.100f, 0.150f, 0.98f);
-    colors[ImGuiCol_Border] = ImVec4(0.170f, 0.170f, 0.250f, 1.00f);
-    colors[ImGuiCol_BorderShadow] = ImVec4(0.00f, 0.00f, 0.00f, 0.00f);
-    colors[ImGuiCol_FrameBg] = ImVec4(0.120f, 0.120f, 0.180f, 1.00f);
-    colors[ImGuiCol_FrameBgHovered] = ImVec4(0.160f, 0.160f, 0.250f, 1.00f);
-    colors[ImGuiCol_FrameBgActive] = ImVec4(0.200f, 0.200f, 0.320f, 1.00f);
-    colors[ImGuiCol_TitleBg] = ImVec4(0.090f, 0.090f, 0.140f, 1.00f);
-    colors[ImGuiCol_TitleBgActive] = ImVec4(0.110f, 0.110f, 0.170f, 1.00f);
-    colors[ImGuiCol_TitleBgCollapsed] = ImVec4(0.070f, 0.070f, 0.110f, 1.00f);
-    colors[ImGuiCol_MenuBarBg] = ImVec4(0.070f, 0.070f, 0.105f, 1.00f);
-    colors[ImGuiCol_ScrollbarBg] = ImVec4(0.060f, 0.060f, 0.090f, 1.00f);
-    colors[ImGuiCol_ScrollbarGrab] = ImVec4(0.220f, 0.220f, 0.330f, 1.00f);
-    colors[ImGuiCol_ScrollbarGrabHovered] = ImVec4(0.280f, 0.280f, 0.420f, 1.00f);
-    colors[ImGuiCol_ScrollbarGrabActive] = ImVec4(0.340f, 0.340f, 0.500f, 1.00f);
-    colors[ImGuiCol_CheckMark] = kAccent;
-    colors[ImGuiCol_SliderGrab] = kAccent;
-    colors[ImGuiCol_SliderGrabActive] = kAccentHover;
-    colors[ImGuiCol_Button] = ImVec4(0.160f, 0.160f, 0.260f, 1.00f);
-    colors[ImGuiCol_ButtonHovered] = ImVec4(0.220f, 0.220f, 0.360f, 1.00f);
-    colors[ImGuiCol_ButtonActive] = ImVec4(0.280f, 0.280f, 0.460f, 1.00f);
-    colors[ImGuiCol_Header] = ImVec4(0.160f, 0.160f, 0.260f, 1.00f);
-    colors[ImGuiCol_HeaderHovered] = ImVec4(0.220f, 0.220f, 0.360f, 1.00f);
-    colors[ImGuiCol_HeaderActive] = ImVec4(0.260f, 0.260f, 0.420f, 1.00f);
-    colors[ImGuiCol_Separator] = ImVec4(0.170f, 0.170f, 0.250f, 1.00f);
-    colors[ImGuiCol_SeparatorHovered] = kAccent;
-    colors[ImGuiCol_SeparatorActive] = kAccentHover;
-    colors[ImGuiCol_ResizeGrip] = ImVec4(0.200f, 0.200f, 0.300f, 0.60f);
-    colors[ImGuiCol_ResizeGripHovered] = kAccent;
-    colors[ImGuiCol_ResizeGripActive] = kAccentHover;
-    colors[ImGuiCol_Tab] = ImVec4(0.110f, 0.110f, 0.170f, 1.00f);
-    colors[ImGuiCol_TabHovered] = ImVec4(0.220f, 0.220f, 0.360f, 1.00f);
-    colors[ImGuiCol_TabSelected] = ImVec4(0.180f, 0.160f, 0.300f, 1.00f);
-    colors[ImGuiCol_TabDimmed] = ImVec4(0.090f, 0.090f, 0.140f, 1.00f);
-    colors[ImGuiCol_TabDimmedSelected] = ImVec4(0.140f, 0.130f, 0.230f, 1.00f);
-    colors[ImGuiCol_DockingPreview] = ImVec4(0.49f, 0.36f, 1.00f, 0.60f);
-    colors[ImGuiCol_DockingEmptyBg] = ImVec4(0.055f, 0.055f, 0.086f, 1.00f);
-    colors[ImGuiCol_PlotLines] = kAccent;
-    colors[ImGuiCol_PlotLinesHovered] = kAccentHover;
-    colors[ImGuiCol_PlotHistogram] = kAccent;
-    colors[ImGuiCol_PlotHistogramHovered] = kAccentHover;
-    colors[ImGuiCol_TableHeaderBg] = ImVec4(0.110f, 0.110f, 0.170f, 1.00f);
-    colors[ImGuiCol_TableBorderStrong] = ImVec4(0.170f, 0.170f, 0.250f, 1.00f);
-    colors[ImGuiCol_TableBorderLight] = ImVec4(0.130f, 0.130f, 0.200f, 1.00f);
-    colors[ImGuiCol_TextSelectedBg] = ImVec4(0.49f, 0.36f, 1.00f, 0.35f);
-    colors[ImGuiCol_NavCursor] = kAccent;
-    colors[ImGuiCol_ModalWindowDimBg] = ImVec4(0.02f, 0.02f, 0.04f, 0.65f);
-}
-
-bool inputString(const char* label, std::string& value, ImGuiInputTextFlags flags = 0)
+bool inputString(const char* label, std::string& value, ImGuiInputTextFlags flags = 0, const char* hint = nullptr)
 {
     char buffer[2048];
     std::snprintf(buffer, sizeof(buffer), "%s", value.c_str());
-    if (ImGui::InputText(label, buffer, sizeof(buffer), flags)) {
+    const bool changed = hint
+        ? ImGui::InputTextWithHint(label, hint, buffer, sizeof(buffer), flags)
+        : ImGui::InputText(label, buffer, sizeof(buffer), flags);
+    if (changed)
         value = buffer;
-        return true;
-    }
-    return false;
+    return changed;
 }
 
 std::string trimCopy(const std::string& value)
@@ -131,34 +66,23 @@ std::string trimCopy(const std::string& value)
 const char* sourceTypeLabel(SourceType type)
 {
     switch (type) {
-    case SourceType::Color: return "Color";
-    case SourceType::Image: return "Image";
-    case SourceType::Screen: return "Display Capture";
-    case SourceType::Window: return "Window Capture";
+    case SourceType::Color: return "COLOR";
+    case SourceType::Image: return "IMAGE";
+    case SourceType::Screen: return "DISPLAY";
+    case SourceType::Window: return "WINDOW";
     }
-    return "Source";
+    return "SOURCE";
 }
 
-const char* sourceTypeBadge(SourceType type)
+pixel::Icon sourceTypeIcon(SourceType type)
 {
     switch (type) {
-    case SourceType::Color: return "C";
-    case SourceType::Image: return "I";
-    case SourceType::Screen: return "D";
-    case SourceType::Window: return "W";
+    case SourceType::Color: return pixel::Icon::Scene;
+    case SourceType::Image: return pixel::Icon::Image;
+    case SourceType::Screen: return pixel::Icon::Screen;
+    case SourceType::Window: return pixel::Icon::Window;
     }
-    return "?";
-}
-
-ImVec4 sourceTypeColor(SourceType type)
-{
-    switch (type) {
-    case SourceType::Color: return ImVec4(0.98f, 0.70f, 0.25f, 1.0f);
-    case SourceType::Image: return ImVec4(0.30f, 0.85f, 0.55f, 1.0f);
-    case SourceType::Screen: return ImVec4(0.35f, 0.65f, 1.00f, 1.0f);
-    case SourceType::Window: return ImVec4(0.70f, 0.55f, 1.00f, 1.0f);
-    }
-    return ImVec4(1, 1, 1, 1);
+    return pixel::Icon::Scene;
 }
 
 std::string formatDuration(double seconds)
@@ -171,32 +95,118 @@ std::string formatDuration(double seconds)
     return buffer;
 }
 
-void levelMeter(float linearLevel)
+void drawBadgeAt(ImDrawList* draw, ImVec2 position, const char* text, const ImVec4& tone, bool filled)
 {
-    const float db = 20.0f * std::log10(std::max(linearLevel, 1e-6f));
-    const float normalized = std::clamp((db + 60.0f) / 60.0f, 0.0f, 1.0f);
+    const ImVec2 textSize = ImGui::CalcTextSize(text);
+    const ImVec2 size(textSize.x + 16.0f, textSize.y + 8.0f);
+    const ImU32 fill = ImGui::ColorConvertFloat4ToU32(filled ? tone : ImVec4(tone.x, tone.y, tone.z, 0.18f));
+    const ImU32 border = ImGui::ColorConvertFloat4ToU32(filled ? ImVec4(tone.x * 0.55f, tone.y * 0.55f, tone.z * 0.55f, 1.0f) : tone);
+    const ImU32 textColor = ImGui::ColorConvertFloat4ToU32(
+        filled && (tone.x * 0.299f + tone.y * 0.587f + tone.z * 0.114f) > 0.55f ? Ink : tone);
 
-    ImVec2 position = ImGui::GetCursorScreenPos();
-    ImVec2 size(ImGui::GetContentRegionAvail().x, 9.0f);
-    if (size.x < 4.0f)
-        size.x = 4.0f;
+    draw->AddRectFilled(ImVec2(position.x + 2.0f, position.y + 2.0f),
+        ImVec2(position.x + size.x + 2.0f, position.y + size.y + 2.0f), IM_COL32(0, 0, 0, 130));
+    draw->AddRectFilled(position, ImVec2(position.x + size.x, position.y + size.y), fill);
+    draw->AddRect(position, ImVec2(position.x + size.x, position.y + size.y), border, 0.0f, 0, 2.0f);
+    draw->AddText(ImVec2(position.x + 8.0f, position.y + 4.0f), textColor, text);
+}
 
+void drawCornerBrackets(ImDrawList* draw, ImVec2 minimum, ImVec2 maximum, ImU32 color, float length = 14.0f)
+{
+    draw->AddLine(minimum, ImVec2(minimum.x + length, minimum.y), color, 2.0f);
+    draw->AddLine(minimum, ImVec2(minimum.x, minimum.y + length), color, 2.0f);
+    draw->AddLine(ImVec2(maximum.x, minimum.y), ImVec2(maximum.x - length, minimum.y), color, 2.0f);
+    draw->AddLine(ImVec2(maximum.x, minimum.y), ImVec2(maximum.x, minimum.y + length), color, 2.0f);
+    draw->AddLine(ImVec2(minimum.x, maximum.y), ImVec2(minimum.x + length, maximum.y), color, 2.0f);
+    draw->AddLine(ImVec2(minimum.x, maximum.y), ImVec2(minimum.x, maximum.y - length), color, 2.0f);
+    draw->AddLine(maximum, ImVec2(maximum.x - length, maximum.y), color, 2.0f);
+    draw->AddLine(maximum, ImVec2(maximum.x, maximum.y - length), color, 2.0f);
+}
+
+void drawCheckerboard(ImDrawList* draw, ImVec2 minimum, ImVec2 maximum, float cell)
+{
+    draw->PushClipRect(minimum, maximum, true);
+    const ImU32 first = IM_COL32(17, 15, 27, 255);
+    const ImU32 second = IM_COL32(23, 20, 37, 255);
+    for (float y = minimum.y; y < maximum.y; y += cell) {
+        for (float x = minimum.x; x < maximum.x; x += cell) {
+            const int ix = static_cast<int>((x - minimum.x) / cell);
+            const int iy = static_cast<int>((y - minimum.y) / cell);
+            draw->AddRectFilled(ImVec2(x, y), ImVec2(x + cell, y + cell), ((ix + iy) & 1) ? second : first);
+        }
+    }
+    draw->PopClipRect();
+}
+
+void drawCenteredHint(const char* title, const char* subtitle, pixel::Icon icon)
+{
+    const ImVec2 available = ImGui::GetContentRegionAvail();
+    const ImVec2 start = ImGui::GetCursorScreenPos();
     ImDrawList* draw = ImGui::GetWindowDrawList();
-    draw->AddRectFilled(position, ImVec2(position.x + size.x, position.y + size.y),
-        IM_COL32(26, 26, 40, 255), 3.0f);
+    ImGui::PushFont(pixel::fonts().heading);
+    const ImVec2 titleSize = ImGui::CalcTextSize(title);
+    ImGui::PopFont();
+    const ImVec2 subtitleSize = ImGui::CalcTextSize(subtitle);
+    const float blockHeight = 32.0f + 10.0f + titleSize.y + 6.0f + subtitleSize.y;
+    const float centerX = start.x + available.x * 0.5f;
+    const float centerY = start.y + available.y * 0.5f;
+    const ImVec2 iconPos(centerX - 16.0f, centerY - blockHeight * 0.5f);
+    pixel::DrawIcon(draw, icon, iconPos, 32.0f, pixel::color(Muted));
+    ImGui::PushFont(pixel::fonts().heading);
+    draw->AddText(ImVec2(centerX - titleSize.x * 0.5f, iconPos.y + 42.0f), pixel::color(Text), title);
+    ImGui::PopFont();
+    draw->AddText(ImVec2(centerX - subtitleSize.x * 0.5f, iconPos.y + 42.0f + titleSize.y + 6.0f),
+        pixel::color(Muted), subtitle);
+    ImGui::Dummy(ImVec2(available.x, 1.0f));
+}
 
-    ImU32 color = IM_COL32(70, 220, 140, 255);
-    if (normalized > 0.90f)
-        color = IM_COL32(240, 80, 90, 255);
-    else if (normalized > 0.72f)
-        color = IM_COL32(245, 200, 70, 255);
-
-    if (normalized > 0.0f) {
-        draw->AddRectFilled(position, ImVec2(position.x + size.x * normalized, position.y + size.y),
-            color, 3.0f);
+bool deviceCombo(const char* id, const std::string& current, const AudioDevices& devices,
+    bool microphone, std::string& value)
+{
+    std::string preview = "SYSTEM DEFAULT";
+    if (microphone) {
+        for (const AudioEndpoint& source : devices.sources) {
+            if (source.name == current) {
+                preview = source.description;
+                break;
+            }
+        }
+    } else {
+        for (const AudioEndpoint& sink : devices.sinks) {
+            if (sink.monitorSource == current) {
+                preview = sink.description + " (MONITOR)";
+                break;
+            }
+        }
     }
 
-    ImGui::Dummy(size);
+    bool changed = false;
+    ImGui::SetNextItemWidth(-1.0f);
+    if (ImGui::BeginCombo(id, preview.c_str())) {
+        if (ImGui::Selectable("SYSTEM DEFAULT", current.empty())) {
+            value.clear();
+            changed = true;
+        }
+        if (microphone) {
+            for (const AudioEndpoint& source : devices.sources) {
+                const std::string label = source.description + (source.monitor ? " (MONITOR)" : "");
+                if (ImGui::Selectable(label.c_str(), source.name == current)) {
+                    value = source.name;
+                    changed = true;
+                }
+            }
+        } else {
+            for (const AudioEndpoint& sink : devices.sinks) {
+                const std::string label = sink.description + " (MONITOR)";
+                if (ImGui::Selectable(label.c_str(), sink.monitorSource == current)) {
+                    value = sink.monitorSource;
+                    changed = true;
+                }
+            }
+        }
+        ImGui::EndCombo();
+    }
+    return changed;
 }
 
 }
@@ -232,32 +242,8 @@ bool UI::init(SDL_Window* window, void* glContext)
         return false;
     }
 
-    applyTheme();
-
-    const ImWchar* glyphRanges = io.Fonts->GetGlyphRangesCyrillic();
-    const char* candidates[] = {
-        "/usr/share/fonts/noto/NotoSans-Regular.ttf",
-        "/usr/share/fonts/truetype/noto/NotoSans-Regular.ttf",
-        "/usr/share/fonts/TTF/DejaVuSans.ttf",
-        "/usr/share/fonts/truetype/dejavu/DejaVuSans.ttf",
-        "/usr/share/fonts/liberation/LiberationSans-Regular.ttf",
-        "/usr/share/fonts/truetype/liberation/LiberationSans-Regular.ttf"
-    };
-
-    ImFont* font = nullptr;
-    for (const char* path : candidates) {
-        if (!std::filesystem::exists(path))
-            continue;
-        ImFontConfig config;
-        config.OversampleH = 2;
-        config.OversampleV = 2;
-        config.PixelSnapH = true;
-        font = io.Fonts->AddFontFromFileTTF(path, 16.0f, &config, glyphRanges);
-        if (font)
-            break;
-    }
-    if (!font)
-        io.Fonts->AddFontDefault();
+    pixel::applyTheme();
+    pixel::loadFonts();
 
     layoutInitialized_ = std::filesystem::exists(paths::imguiIni());
     monitors_ = listMonitors();
@@ -306,6 +292,13 @@ void UI::frame(Application& app, double delta)
 
     drawMenuBar(app);
 
+    ImGui::PushStyleVar(ImGuiStyleVar_WindowPadding, ImVec2(0.0f, 0.0f));
+    ImGui::BeginChild("##topbar", ImVec2(0.0f, 64.0f), ImGuiChildFlags_None,
+        ImGuiWindowFlags_NoScrollbar | ImGuiWindowFlags_NoScrollWithMouse);
+    drawTopBar(app);
+    ImGui::EndChild();
+    ImGui::PopStyleVar();
+
     const ImGuiID dockspaceId = ImGui::GetID("VelaDockspace");
     ImGui::DockSpace(dockspaceId, ImVec2(0.0f, 0.0f), ImGuiDockNodeFlags_None);
     if (!layoutInitialized_) {
@@ -344,10 +337,10 @@ void UI::buildLayout(unsigned int dockspaceId)
     ImGui::DockBuilderSetNodeSize(dockspaceId, ImGui::GetMainViewport()->WorkSize);
 
     ImGuiID center = dockspaceId;
-    ImGuiID left = ImGui::DockBuilderSplitNode(center, ImGuiDir_Left, 0.18f, nullptr, &center);
-    ImGuiID right = ImGui::DockBuilderSplitNode(center, ImGuiDir_Right, 0.24f, nullptr, &center);
-    ImGuiID bottom = ImGui::DockBuilderSplitNode(center, ImGuiDir_Down, 0.26f, nullptr, &center);
-    ImGuiID leftTop = ImGui::DockBuilderSplitNode(left, ImGuiDir_Up, 0.42f, nullptr, &left);
+    ImGuiID left = ImGui::DockBuilderSplitNode(center, ImGuiDir_Left, 0.19f, nullptr, &center);
+    ImGuiID right = ImGui::DockBuilderSplitNode(center, ImGuiDir_Right, 0.25f, nullptr, &center);
+    ImGuiID bottom = ImGui::DockBuilderSplitNode(center, ImGuiDir_Down, 0.28f, nullptr, &center);
+    ImGuiID leftTop = ImGui::DockBuilderSplitNode(left, ImGuiDir_Up, 0.40f, nullptr, &left);
 
     ImGui::DockBuilderDockWindow("Scenes", leftTop);
     ImGui::DockBuilderDockWindow("Sources", left);
@@ -363,8 +356,11 @@ void UI::drawMenuBar(Application& app)
         return;
 
     if (ImGui::BeginMenu("File")) {
-        if (ImGui::MenuItem("Save configuration", "Ctrl+S"))
+        if (ImGui::MenuItem("Save settings", "Ctrl+S"))
             app.saveConfig();
+        ImGui::Separator();
+        if (ImGui::MenuItem("Open recordings folder"))
+            paths::openPath(paths::recordingsDir());
         ImGui::Separator();
         if (ImGui::MenuItem("Quit"))
             app.requestQuit();
@@ -372,86 +368,175 @@ void UI::drawMenuBar(Application& app)
     }
 
     if (ImGui::BeginMenu("Scene")) {
-        if (ImGui::MenuItem("New Scene"))
+        if (ImGui::MenuItem("New scene"))
             addScene(app, "Scene " + std::to_string(app.config().scenes.size() + 1));
         ImGui::EndMenu();
     }
 
     if (ImGui::BeginMenu("Source")) {
-        if (ImGui::MenuItem("Color Source"))
+        if (ImGui::MenuItem("Color source"))
             addSource(app, SourceType::Color);
         if (ImGui::MenuItem("Image"))
             addSource(app, SourceType::Image);
         ImGui::Separator();
-        if (ImGui::MenuItem("Display Capture"))
+        if (ImGui::MenuItem("Display capture"))
             addSource(app, SourceType::Screen);
-        if (ImGui::MenuItem("Window Capture"))
+        if (ImGui::MenuItem("Window capture"))
             addSource(app, SourceType::Window);
         ImGui::EndMenu();
     }
 
     if (ImGui::BeginMenu("Stream")) {
-        if (ImGui::MenuItem(app.streaming() ? "Stop Streaming" : "Go Live...", "F9"))
+        if (ImGui::MenuItem(app.streaming() ? "Stop streaming" : "Go live...", "F9"))
             startStreamAction(app);
-        if (ImGui::MenuItem(app.recording() ? "Stop Recording" : "Start Recording", "F10"))
+        if (ImGui::MenuItem(app.recording() ? "Stop recording" : "Start recording", "F10"))
             startRecordAction(app);
         ImGui::Separator();
-        if (ImGui::MenuItem("Twitch Dashboard"))
+        if (ImGui::MenuItem("Twitch dashboard"))
             twitch::openStreamDashboard();
-        if (ImGui::MenuItem("Open Twitch Chat", nullptr, false, !app.config().stream.channel.empty()))
+        if (ImGui::MenuItem("Twitch chat", nullptr, false, !app.config().stream.channel.empty()))
             twitch::openChat(app.config().stream.channel);
         ImGui::EndMenu();
     }
 
     if (ImGui::BeginMenu("Tools")) {
         if (ImGui::MenuItem("Settings...")) {
-            settingsTabRequest_ = 0;
+            settingsCategoryRequest_ = 0;
             settingsRequested_ = true;
         }
+        ImGui::Separator();
+        if (ImGui::MenuItem("Open config folder"))
+            paths::openPath(paths::configDir());
+        if (ImGui::MenuItem("Open log"))
+            paths::openPath(paths::logFile());
+        if (ImGui::MenuItem("Reset window layout")) {
+            std::error_code error;
+            std::filesystem::remove(paths::imguiIni(), error);
+            layoutInitialized_ = false;
+            notify("Window layout will be rebuilt", false);
+        }
+        ImGui::Separator();
         if (ImGui::MenuItem("About Vela")) {
-            settingsTabRequest_ = 4;
+            settingsCategoryRequest_ = 6;
             settingsRequested_ = true;
         }
         ImGui::EndMenu();
     }
 
-    const float rightBoundary = ImGui::GetWindowWidth() - 360.0f;
-    if (rightBoundary > ImGui::GetCursorPosX() + 24.0f)
-        ImGui::SameLine(rightBoundary);
-
-    if (app.streaming()) {
-        ImGui::TextColored(kDanger, "● LIVE");
-        ImGui::SameLine();
-        ImGui::Text("%s", formatDuration(app.stream().streamDuration()).c_str());
-        ImGui::SameLine();
-        ImGui::TextDisabled("%.0f kbps", app.stream().streamBitrateKbps());
-    } else {
-        ImGui::TextDisabled("Offline");
-    }
-
-    if (app.recording()) {
-        ImGui::SameLine();
-        ImGui::TextColored(kWarning, "● REC %s", formatDuration(app.stream().recordDuration()).c_str());
+    if (ImGui::BeginMenu("Help")) {
+        if (ImGui::MenuItem("Documentation"))
+            SDL_OpenURL("https://github.com/dqn480999/vela-stream-studio#readme");
+        if (ImGui::MenuItem("Console mode"))
+            notify("Run: vela --console", false);
+        ImGui::EndMenu();
     }
 
     ImGui::EndMenuBar();
+}
+
+void UI::drawTopBar(Application& app)
+{
+    const ImVec2 origin = ImGui::GetCursorScreenPos();
+    const float width = ImGui::GetContentRegionAvail().x;
+    const float height = 64.0f;
+    ImDrawList* draw = ImGui::GetWindowDrawList();
+
+    draw->AddRectFilled(origin, ImVec2(origin.x + width, origin.y + height), pixel::color(Ink));
+    draw->AddLine(ImVec2(origin.x, origin.y + height - 1.0f),
+        ImVec2(origin.x + width, origin.y + height - 1.0f), pixel::color(Border), 2.0f);
+
+    pixel::PixelLogo(draw, ImVec2(origin.x + 16.0f, origin.y + 12.0f), 40.0f);
+
+    ImGui::SetCursorScreenPos(ImVec2(origin.x + 68.0f, origin.y + 8.0f));
+    ImGui::PushFont(pixel::fonts().logo);
+    ImGui::TextColored(Accent, "VELA");
+    ImGui::PopFont();
+
+    ImGui::SetCursorScreenPos(ImVec2(origin.x + 68.0f, origin.y + 34.0f));
+    ImGui::PushFont(pixel::fonts().small);
+    ImGui::TextColored(Muted, "STREAM STUDIO  //  %s", VELA_VERSION);
+    ImGui::PopFont();
+
+    SceneData* scene = activeScene(app);
+    if (scene && width > 760.0f) {
+        ImGui::SetCursorScreenPos(ImVec2(origin.x + 252.0f, origin.y + 20.0f));
+        const std::string label = "SCENE  " + scene->name;
+        pixel::PixelBadge(label.c_str(), Accent2, false);
+    }
+
+    if (width > 1120.0f) {
+        float statusX = origin.x + 430.0f;
+        if (app.streaming()) {
+            ImGui::SetCursorScreenPos(ImVec2(statusX, origin.y + 20.0f));
+            const std::string label = "LIVE " + formatDuration(app.stream().streamDuration());
+            pixel::PixelBadge(label.c_str(), Pink, true);
+            statusX += ImGui::CalcTextSize(label.c_str()).x + 32.0f;
+        }
+        if (app.recording()) {
+            ImGui::SetCursorScreenPos(ImVec2(statusX, origin.y + 20.0f));
+            const std::string label = "REC " + formatDuration(app.stream().recordDuration());
+            pixel::PixelBadge(label.c_str(), Warning, true);
+        }
+        if (!app.streaming() && !app.recording()) {
+            ImGui::SetCursorScreenPos(ImVec2(statusX, origin.y + 20.0f));
+            pixel::PixelBadge("OFFLINE", Muted, false);
+        }
+    }
+
+    const float gearWidth = 38.0f;
+    const float recordWidth = 124.0f;
+    const float liveWidth = 150.0f;
+    const float gap = 8.0f;
+    const float total = gearWidth + recordWidth + liveWidth + gap * 2.0f;
+    const float right = origin.x + width - 14.0f;
+    const float y = origin.y + 15.0f;
+
+    ImGui::SetCursorScreenPos(ImVec2(right - total, y));
+    if (app.streaming()) {
+        if (pixel::PixelButton("STOP", ImVec2(liveWidth, 34.0f), pixel::ButtonStyle::Danger, pixel::Icon::Stop))
+            startStreamAction(app);
+    } else {
+        if (pixel::PixelButton("GO LIVE", ImVec2(liveWidth, 34.0f), pixel::ButtonStyle::Primary, pixel::Icon::Play))
+            startStreamAction(app);
+    }
+
+    ImGui::SameLine(0.0f, gap);
+    if (app.recording()) {
+        if (pixel::PixelButton("STOP REC", ImVec2(recordWidth, 34.0f), pixel::ButtonStyle::Warning, pixel::Icon::Stop))
+            startRecordAction(app);
+    } else {
+        if (pixel::PixelButton("RECORD", ImVec2(recordWidth, 34.0f), pixel::ButtonStyle::Secondary, pixel::Icon::Record))
+            startRecordAction(app);
+    }
+
+    ImGui::SameLine(0.0f, gap);
+    if (pixel::PixelIconButton("##top_settings", pixel::Icon::Gear, ImVec2(gearWidth, 34.0f),
+            pixel::ButtonStyle::Secondary, "Settings")) {
+        settingsCategoryRequest_ = 0;
+        settingsRequested_ = true;
+    }
 }
 
 void UI::drawScenes(Application& app)
 {
     ImGui::Begin("Scenes");
 
-    if (ImGui::Button("+ New Scene", ImVec2(-1.0f, 0.0f)))
+    const float addWidth = ImGui::GetContentRegionAvail().x;
+    if (pixel::PixelButton("NEW SCENE", ImVec2(addWidth, 30.0f), pixel::ButtonStyle::Secondary, pixel::Icon::Plus))
         addScene(app, "Scene " + std::to_string(app.config().scenes.size() + 1));
 
-    ImGui::Separator();
+    ImGui::Dummy(ImVec2(0.0f, 2.0f));
 
     std::string deleteSceneId;
     std::string duplicateSceneId;
 
     for (SceneData& scene : app.config().scenes) {
         ImGui::PushID(scene.id.c_str());
-        if (ImGui::Selectable(scene.name.c_str(), scene.id == app.config().activeSceneId)) {
+        std::string label = scene.name;
+        if (!scene.sources.empty())
+            label += "  [" + std::to_string(scene.sources.size()) + "]";
+        if (pixel::PixelSelectable(label.c_str(), scene.id == app.config().activeSceneId,
+                ImVec2(0.0f, 32.0f), pixel::Icon::Scene)) {
             app.setActiveScene(scene.id);
             selectedSceneId_ = scene.id;
             selectedSourceId_.clear();
@@ -512,27 +597,29 @@ void UI::drawSources(Application& app)
 {
     ImGui::Begin("Sources");
 
-    if (ImGui::Button("+ Add Source", ImVec2(-1.0f, 0.0f)))
+    const float addWidth = ImGui::GetContentRegionAvail().x;
+    if (pixel::PixelButton("ADD SOURCE", ImVec2(addWidth, 30.0f), pixel::ButtonStyle::Primary, pixel::Icon::Plus))
         ImGui::OpenPopup("##add_source");
 
     if (ImGui::BeginPopup("##add_source")) {
-        if (ImGui::MenuItem("Color Source"))
+        if (ImGui::MenuItem("Color source"))
             addSource(app, SourceType::Color);
         if (ImGui::MenuItem("Image"))
             addSource(app, SourceType::Image);
         ImGui::Separator();
-        if (ImGui::MenuItem("Display Capture"))
+        if (ImGui::MenuItem("Display capture"))
             addSource(app, SourceType::Screen);
-        if (ImGui::MenuItem("Window Capture"))
+        if (ImGui::MenuItem("Window capture"))
             addSource(app, SourceType::Window);
         ImGui::EndPopup();
     }
 
-    ImGui::Separator();
+    ImGui::Dummy(ImVec2(0.0f, 2.0f));
 
     SceneData* scene = activeScene(app);
     if (!scene || scene->sources.empty()) {
-        ImGui::TextDisabled("No sources yet");
+        ImGui::Dummy(ImVec2(0.0f, 8.0f));
+        pixel::PixelHelp("No sources yet. Add a color, image, display, or window source.");
         ImGui::End();
         return;
     }
@@ -556,17 +643,18 @@ void UI::drawSources(Application& app)
 
         ImGui::PushID(source->id.c_str());
 
-        bool visible = source->transform.visible;
-        if (ImGui::Checkbox("##visible", &visible)) {
-            source->transform.visible = visible;
+        const bool visible = source->transform.visible;
+        if (pixel::PixelIconButton("##eye", visible ? pixel::Icon::Eye : pixel::Icon::EyeOff,
+                ImVec2(28.0f, 28.0f),
+                visible ? pixel::ButtonStyle::Secondary : pixel::ButtonStyle::Ghost,
+                visible ? "Hide source" : "Show source")) {
+            source->transform.visible = !visible;
             app.markDirty();
         }
-        ImGui::SameLine();
+        ImGui::SameLine(0.0f, 4.0f);
 
-        ImGui::TextColored(sourceTypeColor(source->type), "%s", sourceTypeBadge(source->type));
-        ImGui::SameLine();
-
-        if (ImGui::Selectable(source->name.c_str(), source->id == selectedSourceId_))
+        if (pixel::PixelSelectable(source->name.c_str(), source->id == selectedSourceId_,
+                ImVec2(0.0f, 28.0f), sourceTypeIcon(source->type)))
             selectedSourceId_ = source->id;
 
         if (ImGui::BeginPopupContextItem()) {
@@ -583,12 +671,12 @@ void UI::drawSources(Application& app)
                 stopped = true;
             }
             ImGui::Separator();
-            if (ImGui::MenuItem("Bring Forward", nullptr, false, index + 1 < static_cast<int>(scene->sources.size()))) {
+            if (ImGui::MenuItem("Bring forward", nullptr, false, index + 1 < static_cast<int>(scene->sources.size()))) {
                 selectedSourceId_ = source->id;
                 moveSelectedSource(app, 1);
                 stopped = true;
             }
-            if (ImGui::MenuItem("Send Backward", nullptr, false, index > 0)) {
+            if (ImGui::MenuItem("Send backward", nullptr, false, index > 0)) {
                 selectedSourceId_ = source->id;
                 moveSelectedSource(app, -1);
                 stopped = true;
@@ -613,49 +701,41 @@ void UI::drawPreview(Application& app)
     ImGui::Begin("Preview");
 
     if (app.streaming()) {
-        ImGui::PushStyleColor(ImGuiCol_Button, kDanger);
-        ImGui::PushStyleColor(ImGuiCol_ButtonHovered, ImVec4(0.98f, 0.40f, 0.46f, 1.0f));
-        if (ImGui::Button("Stop Streaming", ImVec2(160.0f, 0.0f)))
+        if (pixel::PixelButton("STOP STREAM", ImVec2(158.0f, 34.0f), pixel::ButtonStyle::Danger, pixel::Icon::Stop))
             startStreamAction(app);
-        ImGui::PopStyleColor(2);
     } else {
-        ImGui::PushStyleColor(ImGuiCol_Button, kAccent);
-        ImGui::PushStyleColor(ImGuiCol_ButtonHovered, kAccentHover);
-        if (ImGui::Button("Go Live", ImVec2(160.0f, 0.0f)))
+        if (pixel::PixelButton("GO LIVE", ImVec2(158.0f, 34.0f), pixel::ButtonStyle::Primary, pixel::Icon::Play))
             startStreamAction(app);
-        ImGui::PopStyleColor(2);
     }
 
     ImGui::SameLine();
     if (app.recording()) {
-        ImGui::PushStyleColor(ImGuiCol_Button, kWarning);
-        ImGui::PushStyleColor(ImGuiCol_ButtonHovered, ImVec4(1.0f, 0.78f, 0.38f, 1.0f));
-        if (ImGui::Button("Stop Recording", ImVec2(160.0f, 0.0f)))
+        if (pixel::PixelButton("STOP REC", ImVec2(140.0f, 34.0f), pixel::ButtonStyle::Warning, pixel::Icon::Stop))
             startRecordAction(app);
-        ImGui::PopStyleColor(2);
     } else {
-        if (ImGui::Button("Record", ImVec2(160.0f, 0.0f)))
+        if (pixel::PixelButton("RECORD", ImVec2(140.0f, 34.0f), pixel::ButtonStyle::Secondary, pixel::Icon::Record))
             startRecordAction(app);
     }
 
     ImGui::SameLine();
+    ImGui::SetCursorPosY(ImGui::GetCursorPosY() + 8.0f);
     if (app.streaming()) {
-        ImGui::TextColored(kDanger, "LIVE %s", formatDuration(app.stream().streamDuration()).c_str());
+        ImGui::TextColored(Pink, "LIVE %s", formatDuration(app.stream().streamDuration()).c_str());
         ImGui::SameLine();
-        ImGui::TextDisabled("%.0f kbps · %d dropped", app.stream().streamBitrateKbps(), app.stream().droppedFrames());
+        ImGui::TextColored(Muted, "%.0f kbps  %d dropped",
+            app.stream().streamBitrateKbps(), app.stream().droppedFrames());
     } else {
-        ImGui::TextDisabled("Ready to stream");
+        ImGui::TextColored(Muted, "READY");
     }
-
     if (app.recording()) {
         ImGui::SameLine();
-        ImGui::TextColored(kWarning, "REC %s", formatDuration(app.stream().recordDuration()).c_str());
+        ImGui::TextColored(Warning, "REC %s", formatDuration(app.stream().recordDuration()).c_str());
     }
 
     if (!app.lastOutputError().empty()) {
-        ImGui::TextColored(kDanger, "%s", app.lastOutputError().c_str());
+        ImGui::TextColored(Danger, "%s", app.lastOutputError().c_str());
         ImGui::SameLine();
-        if (ImGui::SmallButton("Dismiss"))
+        if (pixel::PixelButton("DISMISS###dismiss_error", ImVec2(92.0f, 24.0f), pixel::ButtonStyle::Ghost))
             app.clearOutputError();
     }
 
@@ -664,16 +744,21 @@ void UI::drawPreview(Application& app)
     const int outputWidth = app.compositor().width();
     const int outputHeight = app.compositor().height();
     if (outputWidth <= 0 || outputHeight <= 0) {
-        ImGui::TextDisabled("Preview is not available");
+        drawCenteredHint("NO PREVIEW", "Waiting for the first frame", pixel::Icon::Screen);
         ImGui::End();
         return;
     }
 
     ImVec2 available = ImGui::GetContentRegionAvail();
-    if (available.x < 16.0f || available.y < 16.0f) {
+    if (available.x < 24.0f || available.y < 24.0f) {
         ImGui::End();
         return;
     }
+
+    const ImVec2 areaMin = ImGui::GetCursorScreenPos();
+    const ImVec2 areaMax(areaMin.x + available.x, areaMin.y + available.y);
+    ImDrawList* draw = ImGui::GetWindowDrawList();
+    drawCheckerboard(draw, areaMin, areaMax, 14.0f);
 
     const float aspect = static_cast<float>(outputWidth) / static_cast<float>(outputHeight);
     float imageWidth = available.x;
@@ -685,23 +770,44 @@ void UI::drawPreview(Application& app)
     imageWidth = std::max(imageWidth, 1.0f);
     imageHeight = std::max(imageHeight, 1.0f);
 
-    ImVec2 cursor = ImGui::GetCursorScreenPos();
-    ImVec2 imagePosition(cursor.x + (available.x - imageWidth) * 0.5f,
-        cursor.y + (available.y - imageHeight) * 0.5f);
+    const ImVec2 imagePosition(areaMin.x + (available.x - imageWidth) * 0.5f,
+        areaMin.y + (available.y - imageHeight) * 0.5f);
     ImGui::SetCursorScreenPos(imagePosition);
-
     ImGui::Image(static_cast<ImTextureID>(app.compositor().texture()),
         ImVec2(imageWidth, imageHeight), ImVec2(0.0f, 1.0f), ImVec2(1.0f, 0.0f));
 
-    ImVec2 imageMin = ImGui::GetItemRectMin();
-    ImVec2 imageMax = ImGui::GetItemRectMax();
-    ImDrawList* draw = ImGui::GetWindowDrawList();
-    draw->AddRect(imageMin, imageMax, IM_COL32(58, 58, 88, 255), 0.0f, 0, 1.5f);
+    const ImVec2 imageMin = ImGui::GetItemRectMin();
+    const ImVec2 imageMax = ImGui::GetItemRectMax();
+    draw->AddRect(imageMin, imageMax, pixel::color(Border), 0.0f, 0, 2.0f);
+    drawCornerBrackets(draw, imageMin, imageMax, pixel::color(Accent), 18.0f);
 
     const int canvasWidth = std::max(1, app.config().video.canvasWidth);
     const int canvasHeight = std::max(1, app.config().video.canvasHeight);
     const float scaleX = imageWidth / static_cast<float>(canvasWidth);
     const float scaleY = imageHeight / static_cast<float>(canvasHeight);
+
+    if (ImGui::IsItemHovered() && ImGui::IsMouseClicked(ImGuiMouseButton_Left)) {
+        const ImVec2 mouse = ImGui::GetIO().MousePos;
+        const float canvasX = (mouse.x - imageMin.x) / scaleX;
+        const float canvasY = (mouse.y - imageMin.y) / scaleY;
+        SceneData* scene = activeScene(app);
+        bool found = false;
+        if (scene) {
+            for (auto it = scene->sources.rbegin(); it != scene->sources.rend(); ++it) {
+                const SourceTransform& transform = it->transform;
+                if (!transform.visible)
+                    continue;
+                if (canvasX >= transform.x && canvasX <= transform.x + transform.width
+                    && canvasY >= transform.y && canvasY <= transform.y + transform.height) {
+                    selectedSourceId_ = it->id;
+                    found = true;
+                    break;
+                }
+            }
+        }
+        if (!found)
+            selectedSourceId_.clear();
+    }
 
     SourceData* selected = selectedSource(app);
     if (selected && selected->transform.visible) {
@@ -709,20 +815,27 @@ void UI::drawPreview(Application& app)
             imageMin.y + selected->transform.y * scaleY);
         ImVec2 bottomRight(topLeft.x + selected->transform.width * scaleX,
             topLeft.y + selected->transform.height * scaleY);
-        draw->AddRect(topLeft, bottomRight, IM_COL32(255, 196, 0, 230), 0.0f, 0, 2.0f);
+        drawCornerBrackets(draw, topLeft, bottomRight, pixel::color(Warning), 12.0f);
     }
 
     char info[128];
-    std::snprintf(info, sizeof(info), "%dx%d  ·  %d fps", outputWidth, outputHeight, app.config().video.fps);
-    draw->AddText(ImVec2(imageMin.x + 10.0f, imageMin.y + 8.0f), IM_COL32(205, 205, 225, 230), info);
+    std::snprintf(info, sizeof(info), "%dx%d  //  %d FPS", outputWidth, outputHeight, app.config().video.fps);
+    drawBadgeAt(draw, ImVec2(imageMin.x + 10.0f, imageMin.y + 10.0f), info, Accent2, false);
 
     if (app.streaming()) {
-        const char* label = "● LIVE";
-        ImVec2 textSize = ImGui::CalcTextSize(label);
-        ImVec2 badgeMin(imageMax.x - textSize.x - 24.0f, imageMin.y + 8.0f);
-        ImVec2 badgeMax(imageMax.x - 8.0f, imageMin.y + textSize.y + 14.0f);
-        draw->AddRectFilled(badgeMin, badgeMax, IM_COL32(190, 40, 55, 235), 4.0f);
-        draw->AddText(ImVec2(badgeMin.x + 8.0f, badgeMin.y + 3.0f), IM_COL32(255, 255, 255, 255), label);
+        const std::string label = "LIVE " + formatDuration(app.stream().streamDuration());
+        const ImVec2 textSize = ImGui::CalcTextSize(label.c_str());
+        drawBadgeAt(draw, ImVec2(imageMax.x - textSize.x - 34.0f, imageMin.y + 10.0f), label.c_str(), Pink, true);
+    }
+    if (app.recording()) {
+        const std::string label = "REC " + formatDuration(app.stream().recordDuration());
+        const ImVec2 textSize = ImGui::CalcTextSize(label.c_str());
+        drawBadgeAt(draw, ImVec2(imageMax.x - textSize.x - 34.0f, imageMin.y + 38.0f), label.c_str(), Warning, true);
+    }
+
+    SceneData* scene = activeScene(app);
+    if (scene && scene->sources.empty()) {
+        drawCenteredHint("EMPTY SCENE", "Add a source to start composing", pixel::Icon::Scene);
     }
 
     ImGui::End();
@@ -734,7 +847,7 @@ void UI::drawProperties(Application& app)
 
     SourceData* source = selectedSource(app);
     if (!source) {
-        ImGui::TextDisabled("Select a source to edit its properties");
+        drawCenteredHint("NO SOURCE SELECTED", "Pick a source from the list", pixel::Icon::Scene);
         ImGui::End();
         return;
     }
@@ -742,11 +855,11 @@ void UI::drawProperties(Application& app)
     ImGui::SetNextItemWidth(-150.0f);
     if (inputString("##source_name", source->name))
         app.markDirty();
-
     ImGui::SameLine();
-    ImGui::TextColored(sourceTypeColor(source->type), "[%s]", sourceTypeLabel(source->type));
+    pixel::PixelBadge(sourceTypeLabel(source->type), Accent2, false);
 
-    ImGui::SeparatorText("Transform");
+    ImGui::Dummy(ImVec2(0.0f, 2.0f));
+    pixel::PixelSection("TRANSFORM");
 
     bool changed = false;
     ImGui::SetNextItemWidth(-1.0f);
@@ -754,25 +867,25 @@ void UI::drawProperties(Application& app)
     ImGui::SetNextItemWidth(-1.0f);
     changed |= ImGui::DragFloat("##position_y", &source->transform.y, 1.0f, -20000.0f, 20000.0f, "Y  %.1f");
     ImGui::SetNextItemWidth(-1.0f);
-    changed |= ImGui::DragFloat("##size_w", &source->transform.width, 1.0f, 1.0f, 20000.0f, "Width  %.1f");
+    changed |= ImGui::DragFloat("##size_w", &source->transform.width, 1.0f, 1.0f, 20000.0f, "WIDTH  %.1f");
     ImGui::SetNextItemWidth(-1.0f);
-    changed |= ImGui::DragFloat("##size_h", &source->transform.height, 1.0f, 1.0f, 20000.0f, "Height  %.1f");
-
+    changed |= ImGui::DragFloat("##size_h", &source->transform.height, 1.0f, 1.0f, 20000.0f, "HEIGHT  %.1f");
     ImGui::SetNextItemWidth(-1.0f);
-    changed |= ImGui::SliderFloat("##rotation", &source->transform.rotation, -180.0f, 180.0f, "Rotation  %.0f deg");
+    changed |= ImGui::SliderFloat("##rotation", &source->transform.rotation, -180.0f, 180.0f, "ROTATION  %.0f DEG");
 
     float opacityPercent = source->transform.opacity * 100.0f;
     ImGui::SetNextItemWidth(-1.0f);
-    if (ImGui::SliderFloat("##opacity", &opacityPercent, 0.0f, 100.0f, "Opacity  %.0f%%")) {
+    if (ImGui::SliderFloat("##opacity", &opacityPercent, 0.0f, 100.0f, "OPACITY  %.0f%%")) {
         source->transform.opacity = opacityPercent / 100.0f;
         changed = true;
     }
 
-    changed |= ImGui::Checkbox("Flip horizontally", &source->transform.flipH);
+    changed |= pixel::PixelToggle("FLIP H", &source->transform.flipH);
     ImGui::SameLine();
-    changed |= ImGui::Checkbox("Flip vertically", &source->transform.flipV);
+    changed |= pixel::PixelToggle("FLIP V", &source->transform.flipV);
 
-    if (ImGui::Button("Fit to canvas")) {
+    const float buttonWidth = (ImGui::GetContentRegionAvail().x - 16.0f) / 3.0f;
+    if (pixel::PixelButton("FIT", ImVec2(buttonWidth, 28.0f), pixel::ButtonStyle::Secondary)) {
         source->transform.x = 0.0f;
         source->transform.y = 0.0f;
         source->transform.width = static_cast<float>(app.config().video.canvasWidth);
@@ -780,13 +893,13 @@ void UI::drawProperties(Application& app)
         changed = true;
     }
     ImGui::SameLine();
-    if (ImGui::Button("Center")) {
+    if (pixel::PixelButton("CENTER", ImVec2(buttonWidth, 28.0f), pixel::ButtonStyle::Secondary)) {
         source->transform.x = (static_cast<float>(app.config().video.canvasWidth) - source->transform.width) * 0.5f;
         source->transform.y = (static_cast<float>(app.config().video.canvasHeight) - source->transform.height) * 0.5f;
         changed = true;
     }
     ImGui::SameLine();
-    if (ImGui::Button("Reset")) {
+    if (pixel::PixelButton("RESET", ImVec2(buttonWidth, 28.0f), pixel::ButtonStyle::Ghost)) {
         source->transform.x = 0.0f;
         source->transform.y = 0.0f;
         source->transform.width = static_cast<float>(app.config().video.canvasWidth);
@@ -798,20 +911,23 @@ void UI::drawProperties(Application& app)
         changed = true;
     }
 
-    ImGui::SeparatorText("Source");
+    ImGui::Dummy(ImVec2(0.0f, 2.0f));
+    pixel::PixelSection("SOURCE");
 
     if (source->type == SourceType::Color) {
         float rgba[4];
         unpackColor(source->settings.color, rgba[0], rgba[1], rgba[2], rgba[3]);
-        if (ImGui::ColorEdit4("Color", rgba, ImGuiColorEditFlags_AlphaBar)) {
+        if (ImGui::ColorEdit4("COLOR", rgba, ImGuiColorEditFlags_AlphaBar)) {
             source->settings.color = packColor(rgba[0], rgba[1], rgba[2], rgba[3]);
             changed = true;
         }
     } else if (source->type == SourceType::Image) {
-        ImGui::TextUnformatted("Image file");
+        ImGui::PushStyleColor(ImGuiCol_Text, Muted);
+        ImGui::TextUnformatted("IMAGE FILE");
+        ImGui::PopStyleColor();
         if (inputString("##image_path", source->settings.imagePath))
             changed = true;
-        if (ImGui::Button("Browse...", ImVec2(140.0f, 0.0f))) {
+        if (pixel::PixelButton("BROWSE IMAGE", ImVec2(150.0f, 30.0f), pixel::ButtonStyle::Secondary, pixel::Icon::Folder)) {
             std::filesystem::path current(source->settings.imagePath);
             std::string directory = current.has_parent_path() ? current.parent_path().string() : paths::home();
             const std::string sourceId = source->id;
@@ -826,77 +942,74 @@ void UI::drawProperties(Application& app)
                 });
         }
 
-        const char* modes[] = { "Stretch", "Fit" };
+        const char* modes[] = { "STRETCH", "FIT" };
         int mode = source->settings.imageMode == "fit" ? 1 : 0;
-        if (ImGui::Combo("Scaling", &mode, modes, 2)) {
+        ImGui::SetNextItemWidth(-1.0f);
+        if (ImGui::Combo("##scaling", &mode, modes, 2)) {
             source->settings.imageMode = mode == 1 ? "fit" : "stretch";
             changed = true;
         }
+        ImGui::TextColored(Muted, "SCALING");
 
         if (ISource* runtime = app.sceneRuntime().find(source->id)) {
             if (runtime->width() > 0)
-                ImGui::TextDisabled("Native size: %dx%d", runtime->width(), runtime->height());
+                ImGui::TextColored(Muted, "NATIVE %dx%d", runtime->width(), runtime->height());
         }
     } else if (source->type == SourceType::Screen) {
         if (monitors_.empty())
             monitors_ = listMonitors();
 
-        std::string currentMonitor = "Display " + std::to_string(source->settings.monitor);
+        std::string currentMonitor = "DISPLAY " + std::to_string(source->settings.monitor);
         for (const MonitorInfo& monitor : monitors_) {
             if (monitor.index == source->settings.monitor) {
                 char label[160];
                 std::snprintf(label, sizeof(label), "%s (%dx%d)",
-                    monitor.name.empty() ? "Display" : monitor.name.c_str(), monitor.width, monitor.height);
+                    monitor.name.empty() ? "DISPLAY" : monitor.name.c_str(), monitor.width, monitor.height);
                 currentMonitor = label;
                 break;
             }
         }
 
-        if (ImGui::BeginCombo("Monitor", currentMonitor.c_str())) {
+        if (ImGui::BeginCombo("##monitor", currentMonitor.c_str())) {
             for (const MonitorInfo& monitor : monitors_) {
                 char label[160];
                 std::snprintf(label, sizeof(label), "%s (%dx%d)",
-                    monitor.name.empty() ? "Display" : monitor.name.c_str(), monitor.width, monitor.height);
-                const bool selected = monitor.index == source->settings.monitor;
-                if (ImGui::Selectable(label, selected)) {
+                    monitor.name.empty() ? "DISPLAY" : monitor.name.c_str(), monitor.width, monitor.height);
+                if (ImGui::Selectable(label, monitor.index == source->settings.monitor)) {
                     source->settings.monitor = monitor.index;
                     changed = true;
                 }
-                if (selected)
-                    ImGui::SetItemDefaultFocus();
             }
             ImGui::EndCombo();
         }
+        ImGui::TextColored(Muted, "MONITOR");
 
-        if (ImGui::Button("Refresh monitors"))
+        if (pixel::PixelButton("REFRESH DISPLAYS", ImVec2(170.0f, 28.0f), pixel::ButtonStyle::Ghost, pixel::Icon::Refresh))
             monitors_ = listMonitors();
 
-        changed |= ImGui::Checkbox("Show cursor", &source->settings.showCursor);
+        changed |= pixel::PixelToggle("SHOW CURSOR", &source->settings.showCursor);
     } else if (source->type == SourceType::Window) {
-        std::string currentWindow = "Select a window...";
-        if (source->settings.windowId != 0) {
+        std::string currentWindow = "SELECT A WINDOW";
+        if (source->settings.windowId != 0)
             currentWindow = source->settings.windowTitle.empty()
-                ? "Window " + std::to_string(source->settings.windowId)
+                ? "WINDOW " + std::to_string(source->settings.windowId)
                 : source->settings.windowTitle;
-        }
 
-        if (ImGui::BeginCombo("Window", currentWindow.c_str())) {
+        if (ImGui::BeginCombo("##window", currentWindow.c_str())) {
             for (const WindowInfo& window : windows_) {
-                const bool selected = window.id == source->settings.windowId;
-                if (ImGui::Selectable(window.title.c_str(), selected)) {
+                if (ImGui::Selectable(window.title.c_str(), window.id == source->settings.windowId)) {
                     source->settings.windowId = window.id;
                     source->settings.windowTitle = window.title;
                     if (source->name == "Window Capture" || source->name.empty())
                         source->name = window.title;
                     changed = true;
                 }
-                if (selected)
-                    ImGui::SetItemDefaultFocus();
             }
             ImGui::EndCombo();
         }
+        ImGui::TextColored(Muted, "WINDOW");
 
-        if (ImGui::Button("Refresh windows"))
+        if (pixel::PixelButton("REFRESH WINDOWS", ImVec2(170.0f, 28.0f), pixel::ButtonStyle::Ghost, pixel::Icon::Refresh))
             refreshWindows(true);
     }
 
@@ -910,16 +1023,26 @@ void UI::drawProperties(Application& app)
             }
         }
         ImGui::SetNextItemWidth(-1.0f);
-        if (ImGui::Combo("Capture rate", &rateIndex, "30 fps\0" "60 fps\0" "90 fps\0" "120 fps\0" "144 fps\0")) {
+        if (ImGui::Combo("##capture_rate", &rateIndex, "30 FPS\0" "60 FPS\0" "90 FPS\0" "120 FPS\0" "144 FPS\0")) {
             source->settings.captureFps = rates[rateIndex];
             changed = true;
         }
+        ImGui::TextColored(Muted, "CAPTURE RATE");
 
         if (ISource* runtime = app.sceneRuntime().find(source->id)) {
             if (runtime->width() > 0)
-                ImGui::TextDisabled("Captured size: %dx%d", runtime->width(), runtime->height());
+                ImGui::TextColored(Muted, "CAPTURED %dx%d", runtime->width(), runtime->height());
         }
     }
+
+    ImGui::Dummy(ImVec2(0.0f, 2.0f));
+    pixel::PixelSection("ACTIONS");
+    const float halfWidth = (ImGui::GetContentRegionAvail().x - 8.0f) * 0.5f;
+    if (pixel::PixelButton("DUPLICATE", ImVec2(halfWidth, 30.0f), pixel::ButtonStyle::Secondary, pixel::Icon::Copy))
+        duplicateSelectedSource(app);
+    ImGui::SameLine();
+    if (pixel::PixelButton("DELETE", ImVec2(halfWidth, 30.0f), pixel::ButtonStyle::Danger, pixel::Icon::Trash))
+        deleteSelectedSource(app);
 
     if (changed)
         app.markDirty();
@@ -930,13 +1053,28 @@ void UI::drawProperties(Application& app)
 void UI::drawAudio(Application& app)
 {
     ImGui::Begin("Audio Mixer");
+    ImGui::PushStyleVar(ImGuiStyleVar_ItemSpacing, ImVec2(8.0f, 4.0f));
 
-    if (ImGui::Button("Refresh devices")) {
+    const float refreshWidth = 150.0f;
+    if (pixel::PixelIconButton("##audio_refresh", pixel::Icon::Refresh, ImVec2(32.0f, 30.0f),
+            pixel::ButtonStyle::Secondary, "Refresh audio devices")) {
         app.audio().refreshDevices();
         app.audio().configure(app.config().audio);
     }
     ImGui::SameLine();
-    ImGui::TextDisabled("PulseAudio / PipeWire");
+    const bool anyUnmuted = !app.config().audio.desktopMuted || !app.config().audio.micMuted;
+    if (pixel::PixelButton(anyUnmuted ? "MUTE ALL" : "UNMUTE ALL",
+            ImVec2(refreshWidth, 30.0f),
+            anyUnmuted ? pixel::ButtonStyle::Danger : pixel::ButtonStyle::Secondary,
+            pixel::Icon::Speaker)) {
+        app.config().audio.desktopMuted = anyUnmuted;
+        app.config().audio.micMuted = anyUnmuted;
+        app.audio().configure(app.config().audio);
+        app.markDirty();
+    }
+    ImGui::SameLine();
+    ImGui::SetCursorPosY(ImGui::GetCursorPosY() + 7.0f);
+    ImGui::TextColored(Muted, "PULSEAUDIO / PIPEWIRE  //  48 KHZ");
 
     ImGui::Separator();
 
@@ -958,105 +1096,56 @@ void UI::drawAudio(Application& app)
             const bool microphone = channelIndex == 1;
             ImGui::PushID(microphone ? "mic" : "desktop");
 
-            ImGui::TextColored(microphone ? kSuccess : ImVec4(0.35f, 0.65f, 1.0f, 1.0f), "%s",
-                microphone ? "Microphone" : "Desktop Audio");
+            pixel::DrawIcon(ImGui::GetWindowDrawList(), microphone ? pixel::Icon::Mic : pixel::Icon::Speaker,
+                ImGui::GetCursorScreenPos(), 16.0f, pixel::color(microphone ? Accent : Accent2));
+            ImGui::Dummy(ImVec2(20.0f, 16.0f));
+            ImGui::SameLine();
+            ImGui::PushFont(pixel::fonts().heading);
+            ImGui::TextColored(microphone ? Accent : Accent2, "%s", microphone ? "MICROPHONE" : "DESKTOP");
+            ImGui::PopFont();
 
             const bool connected = microphone ? app.audio().micConnected() : app.audio().desktopConnected();
             ImGui::SameLine();
-            ImGui::TextColored(connected ? kSuccess : ImVec4(0.55f, 0.55f, 0.68f, 1.0f), "%s",
-                connected ? "● connected" : "○ no signal");
+            pixel::PixelBadge(connected ? "CONNECTED" : "NO SIGNAL", connected ? Accent : Muted, connected);
 
-            std::string selectedDevice = microphone
+            std::string& selectedDevice = microphone
                 ? app.config().audio.micDevice
                 : app.config().audio.desktopDevice;
-
-            std::string preview = "System default";
-            if (microphone) {
-                for (const AudioEndpoint& source : devices.sources) {
-                    if (source.name == selectedDevice) {
-                        preview = source.description;
-                        break;
-                    }
-                }
-            } else {
-                for (const AudioEndpoint& sink : devices.sinks) {
-                    if (sink.monitorSource == selectedDevice) {
-                        preview = sink.description + " (Monitor)";
-                        break;
-                    }
-                }
+            if (deviceCombo("##device", selectedDevice, devices, microphone, selectedDevice)) {
+                configureNow();
             }
 
-            ImGui::SetNextItemWidth(-1.0f);
-            if (ImGui::BeginCombo("##device", preview.c_str())) {
-                if (microphone) {
-                    if (ImGui::Selectable("System default", selectedDevice.empty())) {
-                        app.config().audio.micDevice.clear();
-                        configureNow();
-                    }
-                    for (const AudioEndpoint& source : devices.sources) {
-                        const bool selected = source.name == selectedDevice;
-                        const std::string label = source.description + (source.monitor ? " (Monitor)" : "");
-                        if (ImGui::Selectable(label.c_str(), selected)) {
-                            app.config().audio.micDevice = source.name;
-                            configureNow();
-                        }
-                        if (selected)
-                            ImGui::SetItemDefaultFocus();
-                    }
-                } else {
-                    if (ImGui::Selectable("System default", selectedDevice.empty())) {
-                        app.config().audio.desktopDevice.clear();
-                        configureNow();
-                    }
-                    for (const AudioEndpoint& sink : devices.sinks) {
-                        const bool selected = sink.monitorSource == selectedDevice;
-                        const std::string label = sink.description + " (Monitor)";
-                        if (ImGui::Selectable(label.c_str(), selected)) {
-                            app.config().audio.desktopDevice = sink.monitorSource;
-                            configureNow();
-                        }
-                        if (selected)
-                            ImGui::SetItemDefaultFocus();
-                    }
-                }
-                ImGui::EndCombo();
-            }
-
-            levelMeter(microphone ? app.audio().micLevel() : app.audio().desktopLevel());
+            pixel::PixelLevelMeter(microphone ? app.audio().micLevel() : app.audio().desktopLevel());
 
             float& volume = microphone ? app.config().audio.micVolume : app.config().audio.desktopVolume;
             float percent = volume * 100.0f;
             ImGui::SetNextItemWidth(-1.0f);
-            if (ImGui::SliderFloat("##volume", &percent, 0.0f, 100.0f, "Volume  %.0f%%")) {
+            if (ImGui::SliderFloat("##volume", &percent, 0.0f, 100.0f, "VOL % .0f%%")) {
                 volume = percent / 100.0f;
                 configureNow();
             }
 
             bool muted = microphone ? app.config().audio.micMuted : app.config().audio.desktopMuted;
-            if (ImGui::Checkbox("Mute", &muted)) {
+            if (pixel::PixelButton(muted ? "UNMUTE" : "MUTE", ImVec2(96.0f, 28.0f),
+                    muted ? pixel::ButtonStyle::Warning : pixel::ButtonStyle::Secondary,
+                    muted ? pixel::Icon::EyeOff : pixel::Icon::Speaker)) {
                 if (microphone)
-                    app.config().audio.micMuted = muted;
+                    app.config().audio.micMuted = !muted;
                 else
-                    app.config().audio.desktopMuted = muted;
+                    app.config().audio.desktopMuted = !muted;
                 configureNow();
             }
 
             if (microphone) {
                 ImGui::SameLine();
                 const bool denoiseAvailable = app.audio().denoiseAvailable();
-                if (!denoiseAvailable)
-                    ImGui::BeginDisabled();
+                ImGui::BeginDisabled(!denoiseAvailable);
                 bool denoise = app.config().audio.micDenoise;
-                if (ImGui::Checkbox("Noise suppression", &denoise)) {
+                if (pixel::PixelToggle("NOISE SUPPRESSION", &denoise)) {
                     app.config().audio.micDenoise = denoise;
                     configureNow();
                 }
-                if (!denoiseAvailable) {
-                    ImGui::EndDisabled();
-                    ImGui::SameLine();
-                    ImGui::TextDisabled("(RNNoise missing)");
-                }
+                ImGui::EndDisabled();
             }
 
             ImGui::PopID();
@@ -1065,6 +1154,7 @@ void UI::drawAudio(Application& app)
         ImGui::EndTable();
     }
 
+    ImGui::PopStyleVar();
     ImGui::End();
 }
 
@@ -1072,265 +1162,512 @@ void UI::drawSettings(Application& app)
 {
     if (settingsRequested_) {
         settingsRequested_ = false;
-        ImGui::OpenPopup("Settings");
+        ImGui::OpenPopup("SETTINGS");
     }
 
-    ImGui::SetNextWindowSize(ImVec2(640.0f, 540.0f), ImGuiCond_Appearing);
-    if (!ImGui::BeginPopupModal("Settings", nullptr, ImGuiWindowFlags_NoSavedSettings))
+    if (settingsCategoryRequest_ >= 0 && ImGui::IsPopupOpen("SETTINGS")) {
+        settingsCategory_ = settingsCategoryRequest_;
+        settingsCategoryRequest_ = -1;
+    }
+
+    ImGui::SetNextWindowSize(ImVec2(920.0f, 620.0f), ImGuiCond_Appearing);
+    if (!ImGui::BeginPopupModal("SETTINGS", nullptr, ImGuiWindowFlags_NoSavedSettings))
         return;
 
-    const auto tabFlag = [this](int index) {
-        return settingsTabRequest_ == index ? ImGuiTabItemFlags_SetSelected : ImGuiTabItemFlags_None;
-    };
+    ImGui::BeginChild("##settings_nav", ImVec2(214.0f, 0.0f), ImGuiChildFlags_Borders);
+    ImGui::PushFont(pixel::fonts().heading);
+    ImGui::TextColored(Accent, "SETTINGS");
+    ImGui::PopFont();
+    ImGui::Separator();
+    ImGui::Dummy(ImVec2(0.0f, 2.0f));
 
-    if (ImGui::BeginTabBar("##settings_tabs")) {
-        if (ImGui::BeginTabItem("Video", nullptr, tabFlag(0))) {
-            bool changed = false;
-
-            const bool outputActive = app.streaming() || app.recording();
-            if (outputActive)
-                ImGui::TextColored(kWarning, "Stop streaming or recording to change video settings.");
-            ImGui::BeginDisabled(outputActive);
-
-            int canvasWidth = app.config().video.canvasWidth;
-            int canvasHeight = app.config().video.canvasHeight;
-            int outputWidth = app.config().video.outputWidth;
-            int outputHeight = app.config().video.outputHeight;
-
-            ImGui::SeparatorText("Canvas");
-            ImGui::SetNextItemWidth(160.0f);
-            changed |= ImGui::InputInt("Width##canvas", &canvasWidth, 2, 16);
-            ImGui::SameLine();
-            ImGui::SetNextItemWidth(160.0f);
-            changed |= ImGui::InputInt("Height##canvas", &canvasHeight, 2, 16);
-
-            ImGui::SeparatorText("Output");
-            ImGui::SetNextItemWidth(160.0f);
-            changed |= ImGui::InputInt("Width##output", &outputWidth, 2, 16);
-            ImGui::SameLine();
-            ImGui::SetNextItemWidth(160.0f);
-            changed |= ImGui::InputInt("Height##output", &outputHeight, 2, 16);
-
-            const int rates[] = { 30, 60, 120, 144 };
-            int rateIndex = 0;
-            for (int i = 0; i < 4; ++i) {
-                if (rates[i] == app.config().video.fps) {
-                    rateIndex = i;
-                    break;
-                }
-            }
-            ImGui::SetNextItemWidth(160.0f);
-            if (ImGui::Combo("Frame rate", &rateIndex, "30 fps\0" "60 fps\0" "120 fps\0" "144 fps\0")) {
-                app.config().video.fps = rates[rateIndex];
-                changed = true;
-            }
-
-            if (ImGui::Button("Reset to 1920x1080 @ 30")) {
-                app.config().video.canvasWidth = 1920;
-                app.config().video.canvasHeight = 1080;
-                app.config().video.outputWidth = 1920;
-                app.config().video.outputHeight = 1080;
-                app.config().video.fps = 30;
-                changed = true;
-            }
-
-            if (changed) {
-                auto snap = [](int& value) {
-                    value = std::clamp(value, 2, 7680);
-                    if (value % 2 != 0)
-                        --value;
-                };
-                snap(canvasWidth);
-                snap(canvasHeight);
-                snap(outputWidth);
-                snap(outputHeight);
-                app.config().video.canvasWidth = canvasWidth;
-                app.config().video.canvasHeight = canvasHeight;
-                app.config().video.outputWidth = outputWidth;
-                app.config().video.outputHeight = outputHeight;
-                app.markDirty();
-            }
-
-            ImGui::EndDisabled();
-            ImGui::EndTabItem();
-        }
-
-        if (ImGui::BeginTabItem("Encoder", nullptr, tabFlag(1))) {
-            bool changed = false;
-
-            const char* presets[] = { "ultrafast", "superfast", "veryfast", "faster", "fast", "medium", "slow", "slower" };
-            int presetIndex = 2;
-            for (int i = 0; i < 8; ++i) {
-                if (app.config().encoder.preset == presets[i]) {
-                    presetIndex = i;
-                    break;
-                }
-            }
-            ImGui::SetNextItemWidth(200.0f);
-            if (ImGui::Combo("x264 preset", &presetIndex, presets, 8)) {
-                app.config().encoder.preset = presets[presetIndex];
-                changed = true;
-            }
-
-            ImGui::TextUnformatted("Video bitrate");
-            ImGui::SetNextItemWidth(-1.0f);
-            changed |= ImGui::SliderInt("##video_bitrate", &app.config().encoder.videoBitrateKbps, 1000, 20000, "%d kbps");
-
-            ImGui::TextUnformatted("Keyframe interval");
-            ImGui::SetNextItemWidth(-1.0f);
-            changed |= ImGui::SliderInt("##keyframe_interval", &app.config().encoder.keyframeInterval, 1, 10, "%d s");
-
-            ImGui::TextUnformatted("Audio bitrate");
-            ImGui::SetNextItemWidth(-1.0f);
-            changed |= ImGui::SliderInt("##audio_bitrate", &app.config().encoder.audioBitrateKbps, 64, 320, "%d kbps");
-
-            ImGui::TextDisabled("Changes apply to the next stream or recording.");
-            if (changed)
-                app.markDirty();
-
-            ImGui::EndTabItem();
-        }
-
-        if (ImGui::BeginTabItem("Stream", nullptr, tabFlag(2))) {
-            bool changed = false;
-
-            const auto& servers = twitch::ingests();
-            const twitch::IngestServer* current = twitch::findIngest(app.config().stream.ingest);
-            const char* preview = current ? current->label.c_str() : "Automatic (Global)";
-
-            ImGui::SetNextItemWidth(320.0f);
-            if (ImGui::BeginCombo("Ingest server", preview)) {
-                for (const twitch::IngestServer& server : servers) {
-                    const bool selected = server.id == app.config().stream.ingest;
-                    if (ImGui::Selectable(server.label.c_str(), selected)) {
-                        app.config().stream.ingest = server.id;
-                        changed = true;
-                    }
-                    if (selected)
-                        ImGui::SetItemDefaultFocus();
-                }
-                ImGui::EndCombo();
-            }
-
-            if (app.config().stream.ingest == "custom") {
-                ImGui::TextUnformatted("Custom ingest URL");
-                ImGui::SetNextItemWidth(-1.0f);
-                if (inputString("##custom_ingest", app.config().stream.customIngest))
-                    changed = true;
-                ImGui::TextDisabled("The stream key is appended to this URL.");
-            }
-
-            ImGui::TextUnformatted("Stream key");
-            ImGui::SetNextItemWidth(-1.0f);
-            const ImGuiInputTextFlags keyFlags = showStreamKey_ ? 0 : ImGuiInputTextFlags_Password;
-            if (inputString("##stream_key", app.config().stream.streamKey, keyFlags))
-                changed = true;
-
-            ImGui::Checkbox("Show key", &showStreamKey_);
-            ImGui::SameLine();
-            if (ImGui::Button("Open Twitch Dashboard"))
-                twitch::openStreamDashboard();
-            ImGui::SameLine();
-            if (ImGui::Button("Paste key")) {
-                char* clipboard = SDL_GetClipboardText();
-                if (clipboard) {
-                    app.config().stream.streamKey = trimCopy(clipboard);
-                    SDL_free(clipboard);
-                    changed = true;
-                }
-            }
-
-            if (app.config().stream.streamKey.empty()) {
-                ImGui::TextDisabled("A stream key is required to go live.");
-            } else if (twitch::looksLikeStreamKey(app.config().stream.streamKey)) {
-                ImGui::TextColored(kSuccess, "Stream key format looks valid: %s",
-                    twitch::maskStreamKey(app.config().stream.streamKey).c_str());
-            } else {
-                ImGui::TextColored(kWarning, "Stream key looks unusual, double-check it.");
-            }
-
-            ImGui::TextUnformatted("Channel name (optional)");
-            ImGui::SetNextItemWidth(-1.0f);
-            if (inputString("##channel_name", app.config().stream.channel))
-                changed = true;
-            ImGui::TextDisabled("Channel name is used for the Twitch chat shortcut.");
-
-            ImGui::Separator();
-            ImGui::TextWrapped("1. Open the Twitch dashboard.  2. Copy the primary stream key.  "
-                               "3. Paste it here. The key is stored locally in a 0600 file.");
-            ImGui::TextDisabled("Ingest URL: %s", twitch::ingestUrl(app.config().stream).c_str());
-
-            if (changed)
-                app.markDirty();
-
-            ImGui::EndTabItem();
-        }
-
-        if (ImGui::BeginTabItem("Recording", nullptr, tabFlag(3))) {
-            bool changed = false;
-
-            ImGui::SetNextItemWidth(-140.0f);
-            if (inputString("Folder", app.config().record.directory))
-                changed = true;
-            ImGui::SameLine();
-            if (ImGui::Button("Browse...")) {
-                const std::string start = app.config().record.directory.empty()
-                    ? paths::recordingsDir()
-                    : app.config().record.directory;
-                browser_.openDirectory(start, "Select Recording Folder",
-                    [&app](const std::string& path) {
-                        app.config().record.directory = path;
-                        app.markDirty();
-                    });
-            }
-
-            const char* formats[] = { "mkv", "mp4", "flv" };
-            int formatIndex = 0;
-            for (int i = 0; i < 3; ++i) {
-                if (app.config().record.format == formats[i]) {
-                    formatIndex = i;
-                    break;
-                }
-            }
-            ImGui::SetNextItemWidth(160.0f);
-            if (ImGui::Combo("Format", &formatIndex, formats, 3)) {
-                app.config().record.format = formats[formatIndex];
-                changed = true;
-            }
-
-            ImGui::TextDisabled("MKV is the safest choice: a crash will not corrupt the recording.");
-            if (!app.stream().recordPath().empty())
-                ImGui::Text("Last file: %s", app.stream().recordPath().c_str());
-
-            if (changed)
-                app.markDirty();
-
-            ImGui::EndTabItem();
-        }
-
-        if (ImGui::BeginTabItem("About", nullptr, tabFlag(4))) {
-            ImGui::Text("Vela Stream Studio %s", VELA_VERSION);
-            ImGui::TextDisabled("Native Linux streaming studio");
-            ImGui::Separator();
-            ImGui::BulletText("C++20, SDL2, OpenGL 3.3, Dear ImGui");
-            ImGui::BulletText("FFmpeg H.264/AAC, RTMP/RTMPS");
-            ImGui::BulletText("X11 XComposite and XShm capture");
-            ImGui::BulletText("PulseAudio/PipeWire mixing, RNNoise suppression");
-            ImGui::Separator();
-            ImGui::TextWrapped("Stream keys are stored in %s with owner-only permissions.",
-                paths::configFile().c_str());
-            ImGui::EndTabItem();
-        }
-
-        ImGui::EndTabBar();
+    const char* categories[] = { "VIDEO", "AUDIO", "ENCODER", "STREAM", "RECORDING", "CONTROLS", "ABOUT" };
+    const pixel::Icon icons[] = { pixel::Icon::Screen, pixel::Icon::Speaker, pixel::Icon::Gear,
+        pixel::Icon::Link, pixel::Icon::Record, pixel::Icon::Key, pixel::Icon::Play };
+    for (int i = 0; i < 7; ++i) {
+        if (pixel::PixelSelectable(categories[i], settingsCategory_ == i, ImVec2(0.0f, 32.0f), icons[i]))
+            settingsCategory_ = i;
     }
-    settingsTabRequest_ = -1;
+
+    ImGui::Dummy(ImVec2(0.0f, 8.0f));
+    pixel::PixelHelp("Changes are applied immediately where possible and saved automatically.");
+    ImGui::EndChild();
+
+    ImGui::SameLine();
+    ImGui::BeginChild("##settings_content", ImVec2(0.0f, 0.0f), ImGuiChildFlags_None);
+
+    switch (settingsCategory_) {
+    case 0: settingsVideo(app); break;
+    case 1: settingsAudio(app); break;
+    case 2: settingsEncoder(app); break;
+    case 3: settingsStream(app); break;
+    case 4: settingsRecording(app); break;
+    case 5: settingsControls(app); break;
+    case 6: settingsAbout(app); break;
+    default: break;
+    }
+
+    ImGui::EndChild();
 
     ImGui::Separator();
-    if (ImGui::Button("Close", ImVec2(120.0f, 0.0f)))
+    if (pixel::PixelButton("SAVE NOW", ImVec2(130.0f, 32.0f), pixel::ButtonStyle::Primary, pixel::Icon::Check)) {
+        app.saveConfig();
+        notify("Settings saved", false);
+    }
+    ImGui::SameLine();
+    if (pixel::PixelButton("CLOSE", ImVec2(120.0f, 32.0f), pixel::ButtonStyle::Secondary))
         ImGui::CloseCurrentPopup();
 
     ImGui::EndPopup();
+}
+
+void UI::settingsVideo(Application& app)
+{
+    pixel::PixelSection("VIDEO");
+    const bool outputActive = app.streaming() || app.recording();
+    if (outputActive)
+        ImGui::TextColored(Warning, "Stop streaming or recording to change video settings.");
+    ImGui::BeginDisabled(outputActive);
+
+    ImGui::TextColored(Muted, "QUICK PRESETS");
+    const float presetWidth = (ImGui::GetContentRegionAvail().x - 24.0f) / 4.0f;
+    struct Preset {
+        const char* label;
+        int width;
+        int height;
+        int fps;
+    };
+    const Preset presets[] = {
+        { "720P30", 1280, 720, 30 },
+        { "1080P30", 1920, 1080, 30 },
+        { "1080P60", 1920, 1080, 60 },
+        { "1440P60", 2560, 1440, 60 }
+    };
+    for (int i = 0; i < 4; ++i) {
+        if (pixel::PixelButton(presets[i].label, ImVec2(presetWidth, 30.0f), pixel::ButtonStyle::Secondary)) {
+            app.config().video.canvasWidth = presets[i].width;
+            app.config().video.canvasHeight = presets[i].height;
+            app.config().video.outputWidth = presets[i].width;
+            app.config().video.outputHeight = presets[i].height;
+            app.config().video.fps = presets[i].fps;
+            app.markDirty();
+        }
+        if (i < 3)
+            ImGui::SameLine();
+    }
+
+    ImGui::Dummy(ImVec2(0.0f, 4.0f));
+    pixel::PixelSection("CANVAS");
+    int canvasWidth = app.config().video.canvasWidth;
+    int canvasHeight = app.config().video.canvasHeight;
+    ImGui::SetNextItemWidth(170.0f);
+    bool changed = ImGui::InputInt("WIDTH##canvas", &canvasWidth, 2, 16);
+    ImGui::SameLine();
+    ImGui::SetNextItemWidth(170.0f);
+    changed |= ImGui::InputInt("HEIGHT##canvas", &canvasHeight, 2, 16);
+
+    pixel::PixelSection("OUTPUT");
+    int outputWidth = app.config().video.outputWidth;
+    int outputHeight = app.config().video.outputHeight;
+    ImGui::SetNextItemWidth(170.0f);
+    changed |= ImGui::InputInt("WIDTH##output", &outputWidth, 2, 16);
+    ImGui::SameLine();
+    ImGui::SetNextItemWidth(170.0f);
+    changed |= ImGui::InputInt("HEIGHT##output", &outputHeight, 2, 16);
+
+    const int rates[] = { 30, 60, 120, 144 };
+    int rateIndex = 0;
+    for (int i = 0; i < 4; ++i) {
+        if (rates[i] == app.config().video.fps) {
+            rateIndex = i;
+            break;
+        }
+    }
+    ImGui::SetNextItemWidth(170.0f);
+    if (ImGui::Combo("FRAME RATE", &rateIndex, "30 FPS\0" "60 FPS\0" "120 FPS\0" "144 FPS\0")) {
+        app.config().video.fps = rates[rateIndex];
+        changed = true;
+    }
+
+    if (changed) {
+        auto snap = [](int& value) {
+            value = std::clamp(value, 2, 7680);
+            if (value % 2 != 0)
+                --value;
+        };
+        snap(canvasWidth);
+        snap(canvasHeight);
+        snap(outputWidth);
+        snap(outputHeight);
+        app.config().video.canvasWidth = canvasWidth;
+        app.config().video.canvasHeight = canvasHeight;
+        app.config().video.outputWidth = outputWidth;
+        app.config().video.outputHeight = outputHeight;
+        app.markDirty();
+    }
+
+    ImGui::Dummy(ImVec2(0.0f, 6.0f));
+    pixel::PixelHelp("Canvas is the coordinate space used by scenes. Output is what gets encoded and sent to Twitch.");
+    ImGui::EndDisabled();
+}
+
+void UI::settingsAudio(Application& app)
+{
+    pixel::PixelSection("AUDIO");
+    const AudioDevices devices = app.audio().devices();
+
+    auto configureNow = [&app]() {
+        app.audio().configure(app.config().audio);
+        app.markDirty();
+    };
+
+    bool changed = false;
+    ImGui::TextColored(Accent2, "DESKTOP AUDIO");
+    ImGui::TextColored(Muted, "DEVICE MONITOR");
+    changed |= deviceCombo("##settings_desktop", app.config().audio.desktopDevice, devices, false,
+        app.config().audio.desktopDevice);
+
+    float desktopVolume = app.config().audio.desktopVolume * 100.0f;
+    ImGui::SetNextItemWidth(-1.0f);
+    if (ImGui::SliderFloat("##settings_desktop_volume", &desktopVolume, 0.0f, 100.0f, "VOL % .0f%%")) {
+        app.config().audio.desktopVolume = desktopVolume / 100.0f;
+        changed = true;
+    }
+    changed |= pixel::PixelToggle("MUTE DESKTOP", &app.config().audio.desktopMuted);
+
+    ImGui::Dummy(ImVec2(0.0f, 8.0f));
+    ImGui::TextColored(Accent, "MICROPHONE");
+    ImGui::TextColored(Muted, "INPUT DEVICE");
+    changed |= deviceCombo("##settings_mic", app.config().audio.micDevice, devices, true,
+        app.config().audio.micDevice);
+
+    float micVolume = app.config().audio.micVolume * 100.0f;
+    ImGui::SetNextItemWidth(-1.0f);
+    if (ImGui::SliderFloat("##settings_mic_volume", &micVolume, 0.0f, 100.0f, "VOL % .0f%%")) {
+        app.config().audio.micVolume = micVolume / 100.0f;
+        changed = true;
+    }
+    changed |= pixel::PixelToggle("MUTE MICROPHONE", &app.config().audio.micMuted);
+
+    ImGui::BeginDisabled(!app.audio().denoiseAvailable());
+    changed |= pixel::PixelToggle("NOISE SUPPRESSION", &app.config().audio.micDenoise);
+    ImGui::EndDisabled();
+    if (!app.audio().denoiseAvailable())
+        ImGui::TextColored(Warning, "RNNoise is not available in this build.");
+    else
+        pixel::PixelHelp("RNNoise removes steady background noise such as fans and keyboards. It works best on speech.");
+
+    ImGui::Dummy(ImVec2(0.0f, 6.0f));
+    if (pixel::PixelButton("REFRESH DEVICES", ImVec2(180.0f, 30.0f), pixel::ButtonStyle::Secondary, pixel::Icon::Refresh)) {
+        app.audio().refreshDevices();
+        configureNow();
+    }
+
+    if (changed)
+        configureNow();
+}
+
+void UI::settingsEncoder(Application& app)
+{
+    pixel::PixelSection("ENCODER");
+
+    const int suggested = std::clamp(
+        static_cast<int>(std::lround((static_cast<double>(app.config().video.outputWidth)
+            * app.config().video.outputHeight * app.config().video.fps * 7.0) / 100000.0 / 500.0) * 500),
+        1000, 12000);
+
+    ImGui::TextColored(Muted, "SUGGESTED FOR %dx%d @ %d FPS",
+        app.config().video.outputWidth, app.config().video.outputHeight, app.config().video.fps);
+    ImGui::PushFont(pixel::fonts().heading);
+    ImGui::TextColored(Accent, "%d KBPS", suggested);
+    ImGui::PopFont();
+    ImGui::SameLine();
+    if (pixel::PixelButton("USE###use_suggested", ImVec2(80.0f, 28.0f), pixel::ButtonStyle::Ghost, pixel::Icon::Check)) {
+        app.config().encoder.videoBitrateKbps = suggested;
+        app.markDirty();
+    }
+
+    const float presetWidth = (ImGui::GetContentRegionAvail().x - 16.0f) / 3.0f;
+    if (pixel::PixelButton("BATTERY", ImVec2(presetWidth, 30.0f), pixel::ButtonStyle::Secondary)) {
+        app.config().encoder.videoBitrateKbps = std::clamp(static_cast<int>(suggested * 0.65), 1000, 12000);
+        app.markDirty();
+    }
+    ImGui::SameLine();
+    if (pixel::PixelButton("BALANCED", ImVec2(presetWidth, 30.0f), pixel::ButtonStyle::Secondary)) {
+        app.config().encoder.videoBitrateKbps = suggested;
+        app.markDirty();
+    }
+    ImGui::SameLine();
+    if (pixel::PixelButton("QUALITY", ImVec2(presetWidth, 30.0f), pixel::ButtonStyle::Secondary)) {
+        app.config().encoder.videoBitrateKbps = std::clamp(static_cast<int>(suggested * 1.3), 1000, 12000);
+        app.markDirty();
+    }
+
+    ImGui::Dummy(ImVec2(0.0f, 4.0f));
+    bool changed = false;
+
+    const char* presets[] = { "ultrafast", "superfast", "veryfast", "faster", "fast", "medium", "slow", "slower" };
+    int presetIndex = 2;
+    for (int i = 0; i < 8; ++i) {
+        if (app.config().encoder.preset == presets[i]) {
+            presetIndex = i;
+            break;
+        }
+    }
+    ImGui::TextColored(Muted, "X264 PRESET");
+    ImGui::SetNextItemWidth(200.0f);
+    if (ImGui::Combo("##x264_preset", &presetIndex, presets, 8)) {
+        app.config().encoder.preset = presets[presetIndex];
+        changed = true;
+    }
+
+    ImGui::TextColored(Muted, "VIDEO BITRATE");
+    ImGui::SetNextItemWidth(-1.0f);
+    changed |= ImGui::SliderInt("##video_bitrate", &app.config().encoder.videoBitrateKbps, 1000, 20000, "%d KBPS");
+
+    ImGui::TextColored(Muted, "KEYFRAME INTERVAL");
+    ImGui::SetNextItemWidth(-1.0f);
+    changed |= ImGui::SliderInt("##keyframe_interval", &app.config().encoder.keyframeInterval, 1, 10, "%d SEC");
+
+    ImGui::TextColored(Muted, "AUDIO BITRATE");
+    ImGui::SetNextItemWidth(-1.0f);
+    changed |= ImGui::SliderInt("##audio_bitrate", &app.config().encoder.audioBitrateKbps, 64, 320, "%d KBPS");
+
+    if (changed)
+        app.markDirty();
+
+    ImGui::Dummy(ImVec2(0.0f, 6.0f));
+    pixel::PixelHelp("Encoder changes apply to the next stream or recording. Twitch recommends a keyframe interval of 2 seconds.");
+}
+
+void UI::settingsStream(Application& app)
+{
+    pixel::PixelSection("TWITCH / RTMP");
+    bool changed = false;
+
+    const auto& servers = twitch::ingests();
+    const twitch::IngestServer* current = twitch::findIngest(app.config().stream.ingest);
+    const char* preview = current ? current->label.c_str() : "Automatic";
+
+    ImGui::TextColored(Muted, "INGEST SERVER");
+    ImGui::SetNextItemWidth(320.0f);
+    if (ImGui::BeginCombo("##ingest_server", preview)) {
+        for (const twitch::IngestServer& server : servers) {
+            if (ImGui::Selectable(server.label.c_str(), server.id == app.config().stream.ingest)) {
+                app.config().stream.ingest = server.id;
+                changed = true;
+            }
+        }
+        ImGui::EndCombo();
+    }
+
+    if (app.config().stream.ingest == "custom") {
+        ImGui::TextColored(Muted, "CUSTOM INGEST URL");
+        if (inputString("##custom_ingest", app.config().stream.customIngest))
+            changed = true;
+        ImGui::TextColored(Muted, "The stream key is appended to this URL.");
+    }
+
+    ImGui::TextColored(Muted, "STREAM KEY");
+    ImGui::SetNextItemWidth(-1.0f);
+    const ImGuiInputTextFlags keyFlags = showStreamKey_ ? 0 : ImGuiInputTextFlags_Password;
+    if (inputString("##stream_key", app.config().stream.streamKey, keyFlags, "live_xxxxxxxx_xxxxxxxx"))
+        changed = true;
+
+    changed |= pixel::PixelToggle("SHOW KEY", &showStreamKey_);
+
+    if (pixel::PixelButton("OPEN DASHBOARD", ImVec2(170.0f, 28.0f), pixel::ButtonStyle::Secondary, pixel::Icon::Link))
+        twitch::openStreamDashboard();
+    ImGui::SameLine();
+    if (pixel::PixelButton("PASTE KEY", ImVec2(140.0f, 28.0f), pixel::ButtonStyle::Secondary, pixel::Icon::Key)) {
+        char* clipboard = SDL_GetClipboardText();
+        if (clipboard) {
+            app.config().stream.streamKey = trimCopy(clipboard);
+            SDL_free(clipboard);
+            changed = true;
+        }
+    }
+    ImGui::SameLine();
+    if (pixel::PixelButton("CLEAR KEY", ImVec2(140.0f, 28.0f), pixel::ButtonStyle::Ghost, pixel::Icon::Trash)) {
+        app.config().stream.streamKey.clear();
+        changed = true;
+    }
+
+    if (app.config().stream.streamKey.empty()) {
+        ImGui::TextColored(Muted, "A stream key is required to go live.");
+    } else if (twitch::looksLikeStreamKey(app.config().stream.streamKey)) {
+        ImGui::TextColored(Accent, "KEY FORMAT OK  //  %s",
+            twitch::maskStreamKey(app.config().stream.streamKey).c_str());
+    } else {
+        ImGui::TextColored(Warning, "KEY FORMAT LOOKS UNUSUAL");
+    }
+
+    ImGui::TextColored(Muted, "CHANNEL NAME (OPTIONAL)");
+    if (inputString("##channel_name", app.config().stream.channel))
+        changed = true;
+    ImGui::TextColored(Muted, "Used for the Twitch chat shortcut.");
+
+    ImGui::Dummy(ImVec2(0.0f, 4.0f));
+    if (pixel::PixelButton("COPY INGEST URL", ImVec2(170.0f, 28.0f), pixel::ButtonStyle::Ghost, pixel::Icon::Copy)) {
+        SDL_SetClipboardText(twitch::ingestUrl(app.config().stream).c_str());
+        notify("Ingest URL copied", false);
+    }
+    ImGui::SameLine();
+    if (pixel::PixelButton("OPEN CHAT", ImVec2(140.0f, 28.0f), pixel::ButtonStyle::Secondary, pixel::Icon::Link))
+        twitch::openChat(app.config().stream.channel);
+
+    if (changed)
+        app.markDirty();
+
+    if (!app.streaming()) {
+        ImGui::Dummy(ImVec2(0.0f, 6.0f));
+        if (pixel::PixelButton("GO LIVE NOW", ImVec2(200.0f, 34.0f), pixel::ButtonStyle::Primary, pixel::Icon::Play)) {
+            app.config().stream.streamKey = trimCopy(app.config().stream.streamKey);
+            std::string error;
+            app.startStream(error);
+            if (error.empty()) {
+                notify("Streaming to Twitch", false);
+                ImGui::CloseCurrentPopup();
+            } else {
+                notify(error, true);
+            }
+        }
+    }
+
+    ImGui::Dummy(ImVec2(0.0f, 4.0f));
+    pixel::PixelHelp("The key is stored in config.json with mode 0600 and is redacted from logs, errors and the stream URL display.");
+    ImGui::TextColored(Muted, "INGEST  %s", twitch::ingestUrl(app.config().stream).c_str());
+}
+
+void UI::settingsRecording(Application& app)
+{
+    pixel::PixelSection("RECORDING");
+    bool changed = false;
+
+    ImGui::TextColored(Muted, "OUTPUT FOLDER");
+    ImGui::SetNextItemWidth(-230.0f);
+    if (inputString("##record_folder", app.config().record.directory))
+        changed = true;
+    ImGui::SameLine();
+    if (pixel::PixelButton("BROWSE###browse_record", ImVec2(100.0f, 28.0f), pixel::ButtonStyle::Secondary, pixel::Icon::Folder)) {
+        const std::string start = app.config().record.directory.empty()
+            ? paths::recordingsDir()
+            : app.config().record.directory;
+        browser_.openDirectory(start, "Select Recording Folder",
+            [&app](const std::string& path) {
+                app.config().record.directory = path;
+                app.markDirty();
+            });
+    }
+    ImGui::SameLine();
+    if (pixel::PixelButton("OPEN###open_record", ImVec2(110.0f, 28.0f), pixel::ButtonStyle::Ghost, pixel::Icon::Folder))
+        paths::openPath(app.config().record.directory.empty() ? paths::recordingsDir() : app.config().record.directory);
+
+    const char* formats[] = { "mkv", "mp4", "flv" };
+    int formatIndex = 0;
+    for (int i = 0; i < 3; ++i) {
+        if (app.config().record.format == formats[i]) {
+            formatIndex = i;
+            break;
+        }
+    }
+    ImGui::SetNextItemWidth(160.0f);
+    if (ImGui::Combo("FORMAT", &formatIndex, formats, 3)) {
+        app.config().record.format = formats[formatIndex];
+        changed = true;
+    }
+
+    ImGui::Dummy(ImVec2(0.0f, 6.0f));
+    pixel::PixelHelp("MKV is the safe default. A crash will not corrupt the file. MP4 is easier to upload but more fragile while recording.");
+    ImGui::TextColored(Muted, "FILES USE A TIMESTAMP IN THE NAME");
+
+    if (!app.stream().recordPath().empty()) {
+        ImGui::Dummy(ImVec2(0.0f, 4.0f));
+        ImGui::TextColored(Muted, "LAST FILE");
+        ImGui::TextWrapped("%s", app.stream().recordPath().c_str());
+        if (pixel::PixelButton("OPEN LAST FILE", ImVec2(170.0f, 28.0f), pixel::ButtonStyle::Ghost, pixel::Icon::Folder))
+            paths::openPath(app.stream().recordPath());
+    }
+
+    if (changed)
+        app.markDirty();
+}
+
+void UI::settingsControls(Application& app)
+{
+    pixel::PixelSection("CONTROLS");
+
+    const auto keyRow = [](const char* key, const char* description) {
+        pixel::PixelBadge(key, Accent2, false);
+        ImGui::SameLine();
+        ImGui::TextColored(Text, "%s", description);
+    };
+    keyRow("F9", "Start or stop streaming");
+    keyRow("F10", "Start or stop recording");
+    keyRow("CTRL+S", "Save settings");
+
+    ImGui::Dummy(ImVec2(0.0f, 8.0f));
+    pixel::PixelSection("WORKSPACE");
+
+    if (pixel::PixelButton("RESET WINDOW LAYOUT", ImVec2(210.0f, 30.0f), pixel::ButtonStyle::Secondary, pixel::Icon::Refresh)) {
+        std::error_code error;
+        std::filesystem::remove(paths::imguiIni(), error);
+        layoutInitialized_ = false;
+        notify("Window layout will be rebuilt", false);
+    }
+    ImGui::SameLine();
+    if (pixel::PixelButton("SAVE NOW", ImVec2(130.0f, 30.0f), pixel::ButtonStyle::Primary, pixel::Icon::Check)) {
+        app.saveConfig();
+        notify("Settings saved", false);
+    }
+
+    ImGui::Dummy(ImVec2(0.0f, 4.0f));
+    if (pixel::PixelButton("OPEN CONFIG FOLDER", ImVec2(200.0f, 30.0f), pixel::ButtonStyle::Ghost, pixel::Icon::Folder))
+        paths::openPath(paths::configDir());
+    ImGui::SameLine();
+    if (pixel::PixelButton("OPEN LOG", ImVec2(130.0f, 30.0f), pixel::ButtonStyle::Ghost, pixel::Icon::Folder))
+        paths::openPath(paths::logFile());
+    ImGui::SameLine();
+    if (pixel::PixelButton("OPEN RECORDINGS", ImVec2(190.0f, 30.0f), pixel::ButtonStyle::Ghost, pixel::Icon::Folder))
+        paths::openPath(paths::recordingsDir());
+
+    ImGui::Dummy(ImVec2(0.0f, 8.0f));
+    pixel::PixelSection("CONSOLE MODE");
+    pixel::PixelHelp("Vela also has a terminal setup screen: vela --console. It can edit the video, stream, audio and recording settings without starting the GUI.");
+}
+
+void UI::settingsAbout(Application& app)
+{
+    (void)app;
+    ImGui::Dummy(ImVec2(0.0f, 4.0f));
+    const ImVec2 logoPosition = ImGui::GetCursorScreenPos();
+    pixel::PixelLogo(ImGui::GetWindowDrawList(), logoPosition, 64.0f);
+    ImGui::Dummy(ImVec2(72.0f, 64.0f));
+    ImGui::SameLine();
+    ImGui::SetCursorPosY(ImGui::GetCursorPosY() + 4.0f);
+    ImGui::PushFont(pixel::fonts().logo);
+    ImGui::TextColored(Accent, "VELA");
+    ImGui::PopFont();
+    ImGui::SetCursorPosY(ImGui::GetCursorPosY() - 2.0f);
+    ImGui::TextColored(Muted, "STREAM STUDIO  //  %s", VELA_VERSION);
+
+    ImGui::Dummy(ImVec2(0.0f, 8.0f));
+    pixel::PixelSection("BUILD");
+    ImGui::BulletText("C++20, SDL2, OpenGL 3.3, Dear ImGui");
+    ImGui::BulletText("FFmpeg H.264/AAC, RTMP/RTMPS");
+    ImGui::BulletText("X11 XComposite / XShm capture");
+    ImGui::BulletText("PulseAudio / PipeWire, optional RNNoise");
+
+    ImGui::Dummy(ImVec2(0.0f, 8.0f));
+    pixel::PixelSection("LINKS");
+    if (pixel::PixelButton("GITHUB REPOSITORY", ImVec2(220.0f, 32.0f), pixel::ButtonStyle::Secondary, pixel::Icon::Link))
+        SDL_OpenURL("https://github.com/dqn480999/vela-stream-studio");
+    ImGui::SameLine();
+    if (pixel::PixelButton("TWITCH DASHBOARD", ImVec2(210.0f, 32.0f), pixel::ButtonStyle::Secondary, pixel::Icon::Link))
+        twitch::openStreamDashboard();
+
+    ImGui::Dummy(ImVec2(0.0f, 8.0f));
+    pixel::PixelHelp("Vela is MIT licensed. FFmpeg, x264, SDL2, Dear ImGui and the bundled fonts keep their own licenses. A binary linked with libx264 is GPL.");
 }
 
 void UI::drawGoLive(Application& app)
@@ -1338,11 +1675,11 @@ void UI::drawGoLive(Application& app)
     if (goLiveRequested_) {
         goLiveRequested_ = false;
         goLiveKeyLoaded_ = false;
-        ImGui::OpenPopup("Go Live");
+        ImGui::OpenPopup("GO LIVE");
     }
 
-    ImGui::SetNextWindowSize(ImVec2(560.0f, 0.0f), ImGuiCond_Appearing);
-    if (!ImGui::BeginPopupModal("Go Live", nullptr, ImGuiWindowFlags_NoSavedSettings))
+    ImGui::SetNextWindowSize(ImVec2(600.0f, 0.0f), ImGuiCond_Appearing);
+    if (!ImGui::BeginPopupModal("GO LIVE", nullptr, ImGuiWindowFlags_NoSavedSettings))
         return;
 
     if (!goLiveKeyLoaded_) {
@@ -1351,32 +1688,33 @@ void UI::drawGoLive(Application& app)
     }
 
     if (app.streaming()) {
-        ImGui::TextColored(kDanger, "You are live on Twitch");
-        ImGui::Separator();
-        ImGui::Text("Duration: %s", formatDuration(app.stream().streamDuration()).c_str());
-        ImGui::Text("Bitrate: %.0f kbps", app.stream().streamBitrateKbps());
-        ImGui::Text("Frames sent: %lld", static_cast<long long>(app.stream().streamFrames()));
-        ImGui::Text("Dropped frames: %d", app.stream().droppedFrames());
+        pixel::PixelSection("LIVE NOW");
+        ImGui::TextColored(Pink, "STREAMING TO TWITCH");
+        ImGui::Text("DURATION   %s", formatDuration(app.stream().streamDuration()).c_str());
+        ImGui::Text("BITRATE    %.0f KBPS", app.stream().streamBitrateKbps());
+        ImGui::Text("FRAMES     %lld", static_cast<long long>(app.stream().streamFrames()));
+        ImGui::Text("DROPPED    %d", app.stream().droppedFrames());
 
-        if (ImGui::Button("Stop Streaming", ImVec2(180.0f, 0.0f))) {
+        if (pixel::PixelButton("STOP STREAM", ImVec2(170.0f, 34.0f), pixel::ButtonStyle::Danger, pixel::Icon::Stop)) {
             app.stopStream();
             ImGui::CloseCurrentPopup();
         }
         ImGui::SameLine();
-        if (ImGui::Button("Close", ImVec2(120.0f, 0.0f)))
+        if (pixel::PixelButton("CLOSE", ImVec2(120.0f, 34.0f), pixel::ButtonStyle::Secondary))
             ImGui::CloseCurrentPopup();
 
         ImGui::EndPopup();
         return;
     }
 
-    ImGui::TextWrapped("Connect your Twitch channel. Open the dashboard, copy the primary stream key "
-                       "and paste it below. Vela never sends the key anywhere except the Twitch ingest server.");
+    pixel::PixelSection("CONNECT");
+    pixel::PixelHelp("Open the Twitch dashboard, copy the primary stream key, and paste it here. "
+                     "Vela only sends it to the selected ingest server.");
 
-    if (ImGui::Button("Open Twitch Dashboard"))
+    if (pixel::PixelButton("OPEN DASHBOARD", ImVec2(180.0f, 30.0f), pixel::ButtonStyle::Secondary, pixel::Icon::Link))
         twitch::openStreamDashboard();
     ImGui::SameLine();
-    if (ImGui::Button("Paste key from clipboard")) {
+    if (pixel::PixelButton("PASTE KEY", ImVec2(140.0f, 30.0f), pixel::ButtonStyle::Secondary, pixel::Icon::Key)) {
         char* clipboard = SDL_GetClipboardText();
         if (clipboard) {
             streamKeyEdit_ = trimCopy(clipboard);
@@ -1384,28 +1722,29 @@ void UI::drawGoLive(Application& app)
         }
     }
 
-    ImGui::TextUnformatted("Stream key");
+    ImGui::TextColored(Muted, "STREAM KEY");
     ImGui::SetNextItemWidth(-1.0f);
-    inputString("##go_live_stream_key", streamKeyEdit_, ImGuiInputTextFlags_Password);
+    inputString("##go_live_stream_key", streamKeyEdit_, ImGuiInputTextFlags_Password, "live_xxxxxxxx_xxxxxxxx");
 
     if (streamKeyEdit_.empty()) {
-        ImGui::TextDisabled("Paste your stream key to continue.");
+        ImGui::TextColored(Muted, "PASTE YOUR STREAM KEY TO CONTINUE");
     } else if (twitch::looksLikeStreamKey(streamKeyEdit_)) {
-        ImGui::TextColored(kSuccess, "Key format looks valid");
+        ImGui::TextColored(Accent, "KEY FORMAT OK");
     } else {
-        ImGui::TextColored(kWarning, "Key format looks unusual, double-check it");
+        ImGui::TextColored(Warning, "KEY FORMAT LOOKS UNUSUAL");
     }
 
-    ImGui::Separator();
+    ImGui::Dummy(ImVec2(0.0f, 4.0f));
+    pixel::PixelSection("OUTPUT");
     const twitch::IngestServer* ingest = twitch::findIngest(app.config().stream.ingest);
-    ImGui::TextDisabled("Ingest: %s", ingest ? ingest->label.c_str() : "Automatic");
-    ImGui::TextDisabled("Output: %dx%d @ %d fps, %d kbps",
-        app.config().video.outputWidth, app.config().video.outputHeight,
-        app.config().video.fps, app.config().encoder.videoBitrateKbps);
+    ImGui::Text("INGEST     %s", ingest ? ingest->label.c_str() : "Automatic");
+    ImGui::Text("VIDEO      %dx%d @ %d FPS", app.config().video.outputWidth,
+        app.config().video.outputHeight, app.config().video.fps);
+    ImGui::Text("BITRATE    %d KBPS", app.config().encoder.videoBitrateKbps);
 
     const bool canStart = !streamKeyEdit_.empty();
     ImGui::BeginDisabled(!canStart);
-    if (ImGui::Button("Save Key and Go Live", ImVec2(200.0f, 0.0f))) {
+    if (pixel::PixelButton("SAVE KEY AND GO LIVE", ImVec2(240.0f, 34.0f), pixel::ButtonStyle::Primary, pixel::Icon::Play)) {
         app.config().stream.streamKey = trimCopy(streamKeyEdit_);
         app.markDirty();
         std::string error;
@@ -1420,7 +1759,7 @@ void UI::drawGoLive(Application& app)
     ImGui::EndDisabled();
 
     ImGui::SameLine();
-    if (ImGui::Button("Cancel", ImVec2(120.0f, 0.0f)))
+    if (pixel::PixelButton("CANCEL", ImVec2(120.0f, 34.0f), pixel::ButtonStyle::Secondary))
         ImGui::CloseCurrentPopup();
 
     ImGui::EndPopup();
@@ -1430,16 +1769,17 @@ void UI::drawRenameDialog(Application& app)
 {
     if (renameRequested_) {
         renameRequested_ = false;
-        ImGui::OpenPopup("Rename");
+        ImGui::OpenPopup("RENAME");
     }
 
-    if (!ImGui::BeginPopupModal("Rename", nullptr, ImGuiWindowFlags_AlwaysAutoResize))
+    if (!ImGui::BeginPopupModal("RENAME", nullptr, ImGuiWindowFlags_AlwaysAutoResize))
         return;
 
-    ImGui::SetNextItemWidth(360.0f);
-    inputString("Name", renameBuffer_);
+    ImGui::TextColored(Muted, renameKind_ == 0 ? "SCENE NAME" : "SOURCE NAME");
+    ImGui::SetNextItemWidth(380.0f);
+    inputString("##rename_name", renameBuffer_);
 
-    if (ImGui::Button("OK", ImVec2(120.0f, 0.0f))) {
+    if (pixel::PixelButton("OK", ImVec2(120.0f, 32.0f), pixel::ButtonStyle::Primary, pixel::Icon::Check)) {
         if (!renameBuffer_.empty()) {
             if (renameKind_ == 0) {
                 if (SceneData* scene = app.findScene(renameId_))
@@ -1453,7 +1793,7 @@ void UI::drawRenameDialog(Application& app)
         ImGui::CloseCurrentPopup();
     }
     ImGui::SameLine();
-    if (ImGui::Button("Cancel", ImVec2(120.0f, 0.0f)))
+    if (pixel::PixelButton("CANCEL", ImVec2(120.0f, 32.0f), pixel::ButtonStyle::Secondary))
         ImGui::CloseCurrentPopup();
 
     ImGui::EndPopup();
@@ -1472,24 +1812,25 @@ void UI::drawNotifications()
     ImGuiViewport* viewport = ImGui::GetMainViewport();
     ImDrawList* draw = ImGui::GetForegroundDrawList();
 
-    ImVec2 textSize = ImGui::CalcTextSize(message_.c_str());
-    ImVec2 position(viewport->WorkPos.x + (viewport->WorkSize.x - textSize.x) * 0.5f,
-        viewport->WorkPos.y + 64.0f);
+    const ImVec2 textSize = ImGui::CalcTextSize(message_.c_str());
+    const ImVec2 position(viewport->WorkPos.x + (viewport->WorkSize.x - textSize.x) * 0.5f,
+        viewport->WorkPos.y + 76.0f);
+    const ImVec2 minimum(position.x - 18.0f, position.y - 10.0f);
+    const ImVec2 maximum(position.x + textSize.x + 18.0f, position.y + textSize.y + 10.0f);
 
-    ImU32 background = messageIsError_
-        ? IM_COL32(150, 38, 52, static_cast<int>(235 * alpha))
-        : IM_COL32(32, 32, 52, static_cast<int>(235 * alpha));
-    ImU32 textColor = IM_COL32(255, 255, 255, static_cast<int>(255 * alpha));
+    const ImU32 background = messageIsError_
+        ? IM_COL32(80, 20, 32, static_cast<int>(240 * alpha))
+        : IM_COL32(18, 16, 30, static_cast<int>(240 * alpha));
+    const ImU32 border = messageIsError_
+        ? IM_COL32(255, 73, 95, static_cast<int>(255 * alpha))
+        : IM_COL32(52, 230, 168, static_cast<int>(255 * alpha));
 
-    draw->AddRectFilled(ImVec2(position.x - 16.0f, position.y - 8.0f),
-        ImVec2(position.x + textSize.x + 16.0f, position.y + textSize.y + 8.0f),
-        background, 6.0f);
-    draw->AddRect(ImVec2(position.x - 16.0f, position.y - 8.0f),
-        ImVec2(position.x + textSize.x + 16.0f, position.y + textSize.y + 8.0f),
-        messageIsError_ ? IM_COL32(240, 90, 105, static_cast<int>(255 * alpha))
-                        : IM_COL32(90, 80, 150, static_cast<int>(255 * alpha)),
-        6.0f, 0, 1.0f);
-    draw->AddText(position, textColor, message_.c_str());
+    draw->AddRectFilled(ImVec2(minimum.x + 4.0f, minimum.y + 4.0f),
+        ImVec2(maximum.x + 4.0f, maximum.y + 4.0f), IM_COL32(0, 0, 0, static_cast<int>(160 * alpha)));
+    draw->AddRectFilled(minimum, maximum, background);
+    draw->AddRect(minimum, maximum, border, 0.0f, 0, 2.0f);
+    draw->AddRectFilled(minimum, ImVec2(minimum.x + 4.0f, maximum.y), border);
+    draw->AddText(position, IM_COL32(245, 243, 255, static_cast<int>(255 * alpha)), message_.c_str());
 }
 
 void UI::refreshWindows(bool force)

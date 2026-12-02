@@ -337,9 +337,9 @@ void UI::buildLayout(unsigned int dockspaceId)
     ImGui::DockBuilderSetNodeSize(dockspaceId, ImGui::GetMainViewport()->WorkSize);
 
     ImGuiID center = dockspaceId;
+    ImGuiID bottom = ImGui::DockBuilderSplitNode(center, ImGuiDir_Down, 0.29f, nullptr, &center);
     ImGuiID left = ImGui::DockBuilderSplitNode(center, ImGuiDir_Left, 0.19f, nullptr, &center);
-    ImGuiID right = ImGui::DockBuilderSplitNode(center, ImGuiDir_Right, 0.25f, nullptr, &center);
-    ImGuiID bottom = ImGui::DockBuilderSplitNode(center, ImGuiDir_Down, 0.28f, nullptr, &center);
+    ImGuiID right = ImGui::DockBuilderSplitNode(center, ImGuiDir_Right, 0.26f, nullptr, &center);
     ImGuiID leftTop = ImGui::DockBuilderSplitNode(left, ImGuiDir_Up, 0.40f, nullptr, &left);
 
     ImGui::DockBuilderDockWindow("Scenes", leftTop);
@@ -852,24 +852,30 @@ void UI::drawProperties(Application& app)
         return;
     }
 
+    ImGui::PushStyleVar(ImGuiStyleVar_ItemSpacing, ImVec2(8.0f, 4.0f));
+
     ImGui::SetNextItemWidth(-150.0f);
     if (inputString("##source_name", source->name))
         app.markDirty();
     ImGui::SameLine();
     pixel::PixelBadge(sourceTypeLabel(source->type), Accent2, false);
 
-    ImGui::Dummy(ImVec2(0.0f, 2.0f));
     pixel::PixelSection("TRANSFORM");
 
     bool changed = false;
-    ImGui::SetNextItemWidth(-1.0f);
-    changed |= ImGui::DragFloat("##position_x", &source->transform.x, 1.0f, -20000.0f, 20000.0f, "X  %.1f");
-    ImGui::SetNextItemWidth(-1.0f);
-    changed |= ImGui::DragFloat("##position_y", &source->transform.y, 1.0f, -20000.0f, 20000.0f, "Y  %.1f");
-    ImGui::SetNextItemWidth(-1.0f);
-    changed |= ImGui::DragFloat("##size_w", &source->transform.width, 1.0f, 1.0f, 20000.0f, "WIDTH  %.1f");
-    ImGui::SetNextItemWidth(-1.0f);
-    changed |= ImGui::DragFloat("##size_h", &source->transform.height, 1.0f, 1.0f, 20000.0f, "HEIGHT  %.1f");
+    const float fieldWidth = (ImGui::GetContentRegionAvail().x - 8.0f) * 0.5f;
+    ImGui::SetNextItemWidth(fieldWidth);
+    changed |= ImGui::DragFloat("##position_x", &source->transform.x, 1.0f, -20000.0f, 20000.0f, "X  %.0f");
+    ImGui::SameLine();
+    ImGui::SetNextItemWidth(fieldWidth);
+    changed |= ImGui::DragFloat("##position_y", &source->transform.y, 1.0f, -20000.0f, 20000.0f, "Y  %.0f");
+
+    ImGui::SetNextItemWidth(fieldWidth);
+    changed |= ImGui::DragFloat("##size_w", &source->transform.width, 1.0f, 1.0f, 20000.0f, "W  %.0f");
+    ImGui::SameLine();
+    ImGui::SetNextItemWidth(fieldWidth);
+    changed |= ImGui::DragFloat("##size_h", &source->transform.height, 1.0f, 1.0f, 20000.0f, "H  %.0f");
+
     ImGui::SetNextItemWidth(-1.0f);
     changed |= ImGui::SliderFloat("##rotation", &source->transform.rotation, -180.0f, 180.0f, "ROTATION  %.0f DEG");
 
@@ -949,7 +955,6 @@ void UI::drawProperties(Application& app)
             source->settings.imageMode = mode == 1 ? "fit" : "stretch";
             changed = true;
         }
-        ImGui::TextColored(Muted, "SCALING");
 
         if (ISource* runtime = app.sceneRuntime().find(source->id)) {
             if (runtime->width() > 0)
@@ -982,6 +987,7 @@ void UI::drawProperties(Application& app)
             }
             ImGui::EndCombo();
         }
+        ImGui::SameLine();
         ImGui::TextColored(Muted, "MONITOR");
 
         if (pixel::PixelButton("REFRESH DISPLAYS", ImVec2(170.0f, 28.0f), pixel::ButtonStyle::Ghost, pixel::Icon::Refresh))
@@ -1007,6 +1013,7 @@ void UI::drawProperties(Application& app)
             }
             ImGui::EndCombo();
         }
+        ImGui::SameLine();
         ImGui::TextColored(Muted, "WINDOW");
 
         if (pixel::PixelButton("REFRESH WINDOWS", ImVec2(170.0f, 28.0f), pixel::ButtonStyle::Ghost, pixel::Icon::Refresh))
@@ -1022,11 +1029,12 @@ void UI::drawProperties(Application& app)
                 break;
             }
         }
-        ImGui::SetNextItemWidth(-1.0f);
+        ImGui::SetNextItemWidth(160.0f);
         if (ImGui::Combo("##capture_rate", &rateIndex, "30 FPS\0" "60 FPS\0" "90 FPS\0" "120 FPS\0" "144 FPS\0")) {
             source->settings.captureFps = rates[rateIndex];
             changed = true;
         }
+        ImGui::SameLine();
         ImGui::TextColored(Muted, "CAPTURE RATE");
 
         if (ISource* runtime = app.sceneRuntime().find(source->id)) {
@@ -1047,6 +1055,7 @@ void UI::drawProperties(Application& app)
     if (changed)
         app.markDirty();
 
+    ImGui::PopStyleVar();
     ImGui::End();
 }
 

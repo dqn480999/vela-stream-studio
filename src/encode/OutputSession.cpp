@@ -14,6 +14,7 @@ extern "C" {
 #include <algorithm>
 #include <cmath>
 #include <cstring>
+#include <thread>
 
 namespace vela {
 
@@ -209,7 +210,12 @@ bool OutputSession::openVideo()
     videoCodec_->rc_buffer_size = config_.videoBitrateKbps * 2000;
     videoCodec_->gop_size = config_.fps * std::max(1, config_.keyframeInterval);
     videoCodec_->max_b_frames = 2;
-    videoCodec_->thread_count = 0;
+    const unsigned int cores = std::thread::hardware_concurrency();
+    const long long pixelRate = static_cast<long long>(config_.width) * config_.height * config_.fps;
+    int threads = pixelRate > 1920LL * 1080 * 50 ? 8 : (pixelRate > 1920LL * 1080 * 35 ? 6 : 4);
+    threads = std::min(threads, static_cast<int>(std::max(2u, cores)));
+    videoCodec_->thread_count = threads;
+    videoCodec_->thread_type = FF_THREAD_SLICE;
     videoCodec_->flags |= AV_CODEC_FLAG_GLOBAL_HEADER;
     videoCodec_->color_range = AVCOL_RANGE_MPEG;
     videoCodec_->colorspace = AVCOL_SPC_BT709;
@@ -224,8 +230,7 @@ bool OutputSession::openVideo()
     av_dict_set(&options, "colorspace", "bt709", 0);
     av_dict_set(&options, "color_primaries", "bt709", 0);
     av_dict_set(&options, "color_trc", "bt709", 0);
-    if (config_.streaming)
-        av_dict_set(&options, "tune", "zerolatency", 0);
+    av_dict_set(&options, "tune", "zerolatency", 0);
 
     const int result = avcodec_open2(videoCodec_, codec, &options);
     av_dict_free(&options);

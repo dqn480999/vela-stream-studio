@@ -1,5 +1,13 @@
 # Changelog
 
+## 0.2.1
+
+- Limited x264 worker threads based on output resolution and frame rate
+- Switched x264 to sliced threading and low-latency tune for both streaming and
+  recording
+- Reduced recording memory peak from roughly 1 GB to about 290 MB at 1080p30
+- Added measured memory numbers to the README
+
 ## 0.2.0
 
 - Pixel-art interface with custom buttons, icons, section headers, badges, and

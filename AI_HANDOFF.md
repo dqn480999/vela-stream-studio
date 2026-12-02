@@ -11,7 +11,7 @@ exists, how it fits together, what was tested, and where the rough edges are.
 - PulseAudio / PipeWire for audio
 - RNNoise optional
 - MIT for the project, third-party licenses listed in the README
-- Version 0.2.0
+- Version 0.2.1
 
 Vela is not an OBS fork. It is a small app with one window and a limited set of
 sources. The code is intentionally comment-free. Design notes live here.
@@ -36,8 +36,9 @@ GTX 970, X11, PipeWire, one analog output, and one analog input.
 - Pixel UI, custom buttons, icons, badges, fonts, new logo, settings categories
 - Console mode: banner, menu, video/encoder/stream/audio/recording/scene
   screens, diagnostics, and launching the GUI
-- Idle CPU around 36% of one core at 1080p30 with display capture, about 150 MB
-  RSS
+- Idle CPU around 36% of one core at 1080p30 with display capture
+- Memory at 1080p30: about 145 MB RSS idle (110 MB PSS), about 290 MB peak while
+  recording, about 165 MB after stopping, about 29 MB in console mode
 
 Not tested:
 
@@ -190,6 +191,10 @@ is no adaptive resampling, so long sessions can drift.
   from the extension for files.
 - Video uses libx264, YUV420P, BT.709, global header, and the bitrate from the
   config. GOP is `fps * keyframeInterval`.
+- x264 uses sliced threading and a low-latency tune for recording as well as
+  streaming. The thread count is 4 for 1080p30 and below, 6 for moderate rates,
+  and 8 for 1080p60 and 1440p. This keeps the recording memory peak around
+  290 MB at 1080p30 instead of roughly 1 GB with unrestricted frame threading.
 - Audio is AAC, FLTP, 48 kHz stereo, 1024-sample frames.
 - Video time base is `1/fps`; audio is `1/sampleRate`. Packets are rescaled to
   the stream time base before writing.
@@ -344,7 +349,7 @@ ffprobe -v error \
 ## Release notes
 
 - The repository is public at `https://github.com/dqn480999/vela-stream-studio`.
-- Current release tag is `v0.2.0`.
+- Current release tag is `v0.2.1`.
 - Do not commit `build/`, recordings, local configs, or logs.
 - `.gitignore` covers the usual artifacts. `.gitattributes` marks the vendored
   Dear ImGui tree so GitHub does not count it as first-party code.

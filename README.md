@@ -164,6 +164,21 @@ roughly double the encoding cost.
 
 The config and log files are created with owner-only permissions.
 
+## Resource use
+
+Measured on the development machine with a 1920x1080 display capture at 30 FPS:
+
+| Mode | Memory |
+| --- | --- |
+| GUI idle | about 145 MB RSS (110 MB PSS) |
+| Recording at 1080p30 | about 290 MB peak |
+| After recording stops | about 165 MB |
+| Console mode | about 29 MB |
+
+The numbers include the SDL, FFmpeg, X11, and NVIDIA driver libraries. A 1080p60
+session uses more memory because the encoder buffers more frames. The encoder
+thread count is capped at 8 and scaled by resolution.
+
 ## Known limitations
 
 - X11 only. Display and window capture do not work on native Wayland.
@@ -237,6 +252,6 @@ build you link against. A build with libx264 is GPL.
 
 ## Status
 
-0.2.0 works for local recording and Twitch streaming on X11. It has been built
+0.2.1 works for local recording and Twitch streaming on X11. It has been built
 and tested on Arch and is covered by a basic Ubuntu/Arch CI build. Real Twitch
 output still needs a test with a live key. See `AI_HANDOFF.md` for the rest.

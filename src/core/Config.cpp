@@ -228,6 +228,7 @@ AppConfig ConfigStore::load()
 
     if (j.contains("encoder")) {
         const json& e = j["encoder"];
+        config.encoder.codec = e.value("codec", "auto");
         config.encoder.preset = e.value("preset", "veryfast");
         config.encoder.videoBitrateKbps = e.value("videoBitrateKbps", 6000);
         config.encoder.keyframeInterval = e.value("keyframeInterval", 2);
@@ -278,6 +279,7 @@ AppConfig ConfigStore::load()
     if (config.scenes.empty())
         config.scenes.push_back(makeScene("Main", config.video.canvasWidth, config.video.canvasHeight));
 
+    config.setupCompleted = j.value("setupCompleted", true);
     config.activeSceneId = j.value("activeSceneId", "");
     bool found = false;
     for (const auto& scene : config.scenes)
@@ -308,6 +310,7 @@ bool ConfigStore::save(const AppConfig& config)
     };
 
     j["encoder"] = {
+        {"codec", config.encoder.codec},
         {"preset", config.encoder.preset},
         {"videoBitrateKbps", config.encoder.videoBitrateKbps},
         {"keyframeInterval", config.encoder.keyframeInterval},
@@ -350,6 +353,7 @@ bool ConfigStore::save(const AppConfig& config)
     }
 
     j["activeSceneId"] = config.activeSceneId;
+    j["setupCompleted"] = config.setupCompleted;
 
     const std::string target = paths::configFile();
     const std::string temporary = target + ".tmp";

@@ -2,6 +2,7 @@
 
 #include "core/Log.hpp"
 #include "core/Paths.hpp"
+#include "encode/Encoders.hpp"
 #include "stream/Twitch.hpp"
 
 #include <chrono>
@@ -9,6 +10,7 @@
 #include <filesystem>
 #include <iomanip>
 #include <sstream>
+#include <vector>
 
 namespace fs = std::filesystem;
 
@@ -37,6 +39,7 @@ OutputConfig buildVideoConfig(const AppConfig& config, const std::string& url, b
     output.videoBitrateKbps = config.encoder.videoBitrateKbps;
     output.keyframeInterval = config.encoder.keyframeInterval;
     output.preset = config.encoder.preset;
+    output.encoder = config.encoder.codec;
     output.audioBitrateKbps = config.encoder.audioBitrateKbps;
     output.audioSampleRate = 48000;
     return output;
@@ -58,17 +61,25 @@ bool StreamController::startStream(const AppConfig& config, AudioEngine& engine,
         return false;
     }
 
-    auto session = std::make_unique<OutputSession>();
     const std::string url = twitch::streamUrl(config.stream);
+    const std::vector<std::string> encoders = encoderFallbacks(config.encoder.codec);
 
-    if (!session->start(buildVideoConfig(config, url, true), engine)) {
-        error = session->lastError();
-        return false;
+    std::string lastError;
+    for (const std::string& encoder : encoders) {
+        auto session = std::make_unique<OutputSession>();
+        OutputConfig output = buildVideoConfig(config, url, true);
+        output.encoder = encoder;
+        if (session->start(output, engine)) {
+            stream_ = std::move(session);
+            error.clear();
+            return true;
+        }
+        lastError = session->lastError();
+        log::warn("Encoder %s failed: %s", encoder.c_str(), lastError.c_str());
     }
 
-    stream_ = std::move(session);
-    error.clear();
-    return true;
+    error = lastError.empty() ? "No working H.264 encoder found" : lastError;
+    return false;
 }
 
 void StreamController::stopStream()
@@ -107,17 +118,26 @@ bool StreamController::startRecording(const AppConfig& config, AudioEngine& engi
 
     const std::string file = (fs::path(directory) / ("Vela_" + timestamp() + "." + format)).string();
 
-    auto session = std::make_unique<OutputSession>();
-    if (!session->start(buildVideoConfig(config, file, false), engine)) {
-        error = session->lastError();
-        return false;
+    const std::vector<std::string> encoders = encoderFallbacks(config.encoder.codec);
+
+    std::string lastError;
+    for (const std::string& encoder : encoders) {
+        auto session = std::make_unique<OutputSession>();
+        OutputConfig output = buildVideoConfig(config, file, false);
+        output.encoder = encoder;
+        if (session->start(output, engine)) {
+            recordPath_ = file;
+            record_ = std::move(session);
+            error.clear();
+            log::info("Recording to %s", file.c_str());
+            return true;
+        }
+        lastError = session->lastError();
+        log::warn("Encoder %s failed: %s", encoder.c_str(), lastError.c_str());
     }
 
-    recordPath_ = file;
-    record_ = std::move(session);
-    error.clear();
-    log::info("Recording to %s", file.c_str());
-    return true;
+    error = lastError.empty() ? "No working H.264 encoder found" : lastError;
+    return false;
 }
 
 void StreamController::stopRecording()

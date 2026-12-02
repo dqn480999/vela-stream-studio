@@ -1,5 +1,16 @@
 # Changelog
 
+## 0.3.0
+
+- Hardware H.264 encoding: NVIDIA NVENC, AMD/Intel VAAPI, and x264 fallback
+- Real encoder probing: each hardware encoder is opened with a test context
+  before it is offered, so a missing or incompatible driver is detected
+- Encoder selector in Settings and in the console setup menu
+- First-run wizard: hardware detection, resolution preset, suggested bitrate,
+  Twitch key entry, audio device selection, and final summary
+- Setup wizard can be reopened from Settings > Controls
+- README and engineering notes consolidated into one documentation set
+
 ## 0.2.1
 
 - Limited x264 worker threads based on output resolution and frame rate

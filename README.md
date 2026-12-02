@@ -18,6 +18,9 @@ their own threads, and the encoder writes through FFmpeg.
 - Twitch over RTMP or RTMPS, or any custom RTMP server
 - Record to MKV, MP4, or FLV
 - Desktop and microphone audio with volume, mute, and RNNoise suppression
+- Hardware H.264 encoding through NVIDIA NVENC or AMD/Intel VAAPI
+- Automatic encoder detection with x264 fallback
+- First-run setup that detects hardware, suggests a bitrate, and connects Twitch
 - Saved scenes, audio devices, encoder settings, and window layout
 - Settings presets for 720p, 1080p, and 1440p, plus suggested bitrates
 - Terminal setup mode with `vela --console`
@@ -32,6 +35,9 @@ their own threads, and the encoder writes through FFmpeg.
 - Xlib, Xext, XComposite, XFixes, XRandR
 - PulseAudio or PipeWire with `pipewire-pulse`
 - RNNoise is optional and only disables microphone suppression if missing
+- Hardware encoding is optional. NVIDIA needs a working NVENC driver and an
+  FFmpeg build with `h264_nvenc`. AMD/Intel need a working VAAPI driver and
+  `h264_vaapi`. Vela tests the encoder at startup and falls back to x264.
 
 Vela forces the SDL X11 backend, so it will not start without `DISPLAY`.
 
@@ -71,7 +77,8 @@ vela --version
 ## Console mode
 
 `vela --console` opens a terminal menu with an ASCII logo. It can change video,
-encoder, stream, audio, recording, and scene settings without starting the GUI.
+encoder (including hardware detection), stream, audio, recording, and scene
+settings without starting the GUI.
 Everything is saved to the same configuration file, and option 1 starts the
 graphical interface afterwards.
 
@@ -90,9 +97,18 @@ graphical interface afterwards.
                            [9] Save and exit
 ```
 
+## First run
+
+On a new configuration Vela opens a setup wizard before the main window. It
+detects NVENC/VAAPI, picks `auto` or x264, suggests a bitrate for the selected
+resolution, offers Twitch key entry, and lets you choose audio devices. You can
+skip it and run it later from `Settings > Controls`.
+
+![First run setup](docs/setup.png)
+
 ## Streaming to Twitch
 
-1. Open `Tools > Settings > Stream`.
+1. Use the setup wizard, or open `Tools > Settings > Stream`.
 2. Click `Open Twitch Dashboard`.
 3. Copy the primary stream key from the dashboard.
 4. Paste it into Vela and close the settings window.
@@ -111,10 +127,10 @@ A channel name is optional. It is only used by `Stream > Open Twitch Chat`.
 
 **Settings.** Open `Tools > Settings` or the gear button. The window has
 categories for video, audio, encoder, stream, recording, controls, and about.
-Video has resolution presets. Encoder shows a suggested bitrate based on the
-current output size and frame rate, with battery, balanced, and quality
-shortcuts. Controls has a layout reset and shortcuts to the config folder,
-log, and recordings.
+Video has resolution presets. Encoder has a codec selector (Auto, NVENC, VAAPI,
+x264), a Detect button, a suggested bitrate, and battery/balanced/quality
+shortcuts. Controls has a layout reset, the setup wizard, and shortcuts to the
+config folder, log, and recordings.
 
 **Scenes.** `+ New Scene` adds an empty scene. The list on the left switches
 between them.
@@ -175,14 +191,15 @@ Measured on the development machine with a 1920x1080 display capture at 30 FPS:
 | After recording stops | about 165 MB |
 | Console mode | about 29 MB |
 
-The numbers include the SDL, FFmpeg, X11, and NVIDIA driver libraries. A 1080p60
-session uses more memory because the encoder buffers more frames. The encoder
-thread count is capped at 8 and scaled by resolution.
+The numbers include the SDL, FFmpeg, X11, and NVIDIA driver libraries and were
+measured with x264. A 1080p60 session uses more memory because the encoder
+buffers more frames. Hardware encoding offloads the CPU but still needs the
+GPU driver and FFmpeg support; Vela falls back to x264 when a hardware encoder
+cannot be opened.
 
 ## Known limitations
 
 - X11 only. Display and window capture do not work on native Wayland.
-- Software x264 only. There is no NVENC or VAAPI yet.
 - No scene transitions, media sources, browser sources, text sources, or filters.
 - Window capture is tied to the X11 window id and does not reattach by title.
 - Desktop and microphone clocks are not resampled, so very long sessions can
@@ -232,7 +249,7 @@ data          desktop entry and icon
 docs          screenshot and demo art
 ```
 
-[AI_HANDOFF.md](AI_HANDOFF.md) has the architecture notes, threading details,
+[ENGINEERING.md](ENGINEERING.md) has the architecture notes, threading details,
 test results, and extension guide.
 
 ## License
@@ -252,6 +269,6 @@ build you link against. A build with libx264 is GPL.
 
 ## Status
 
-0.2.1 works for local recording and Twitch streaming on X11. It has been built
+0.3.0 works for local recording and Twitch streaming on X11. It has been built
 and tested on Arch and is covered by a basic Ubuntu/Arch CI build. Real Twitch
-output still needs a test with a live key. See `AI_HANDOFF.md` for the rest.
+output still needs a test with a live key. See `ENGINEERING.md` for the rest.

@@ -1,5 +1,5 @@
 cmake_minimum_required(VERSION 3.20)
-project(vela VERSION 0.2.1 LANGUAGES C CXX)
+project(vela VERSION 0.3.0 LANGUAGES C CXX)
 
 set(CMAKE_CXX_STANDARD 20)
 set(CMAKE_CXX_STANDARD_REQUIRED ON)
@@ -65,6 +65,7 @@ set(VELA_SOURCES
     src/audio/Denoiser.cpp
     src/audio/PulseDevices.cpp
     src/audio/AudioEngine.cpp
+    src/encode/Encoders.cpp
     src/encode/OutputSession.cpp
     src/stream/Twitch.cpp
     src/stream/StreamController.cpp

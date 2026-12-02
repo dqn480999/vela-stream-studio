@@ -17,6 +17,7 @@ struct AVFormatContext;
 struct AVCodecContext;
 struct AVStream;
 struct AVFrame;
+struct AVBufferRef;
 struct SwsContext;
 struct AVPacket;
 
@@ -31,6 +32,7 @@ struct OutputConfig {
     int videoBitrateKbps = 6000;
     int keyframeInterval = 2;
     std::string preset = "veryfast";
+    std::string encoder = "x264";
     int audioBitrateKbps = 160;
     int audioSampleRate = 48000;
 };
@@ -87,9 +89,13 @@ private:
     AVStream* audioStream_ = nullptr;
     AVFrame* videoFrame_ = nullptr;
     AVFrame* audioFrame_ = nullptr;
+    AVFrame* softwareFrame_ = nullptr;
+    AVBufferRef* hardwareDevice_ = nullptr;
+    AVBufferRef* hardwareFrames_ = nullptr;
     SwsContext* scaler_ = nullptr;
     int scalerSourceWidth_ = 0;
     int scalerSourceHeight_ = 0;
+    int scalerFormat_ = -1;
 
     std::thread worker_;
     std::mutex mutex_;

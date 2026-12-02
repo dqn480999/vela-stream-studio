@@ -6,10 +6,13 @@ extern "C" {
 #include <libavcodec/avcodec.h>
 #include <libavformat/avformat.h>
 #include <libavutil/channel_layout.h>
+#include <libavutil/hwcontext.h>
 #include <libavutil/imgutils.h>
 #include <libavutil/opt.h>
 #include <libswscale/swscale.h>
 }
+
+#include <filesystem>
 
 #include <algorithm>
 #include <cmath>
@@ -100,8 +103,9 @@ bool OutputSession::start(const OutputConfig& config, AudioEngine& engine)
     worker_ = std::thread(&OutputSession::workerLoop, this);
     engine_->addSink(this);
 
-    log::info("Output started: %s (%dx%d @ %d fps, %d kbps)",
-        safeUrl(config_.url).c_str(), config_.width, config_.height, config_.fps, config_.videoBitrateKbps);
+    log::info("Output started: %s (%dx%d @ %d fps, %d kbps, encoder %s)",
+        safeUrl(config_.url).c_str(), config_.width, config_.height, config_.fps,
+        config_.videoBitrateKbps, config_.encoder.c_str());
     return true;
 }
 
@@ -186,11 +190,15 @@ bool OutputSession::openFormat()
 
 bool OutputSession::openVideo()
 {
-    const AVCodec* codec = avcodec_find_encoder_by_name("libx264");
-    if (!codec)
+    const bool useVaapi = config_.encoder == "vaapi";
+    const bool useNvenc = config_.encoder == "nvenc";
+    const char* encoderName = useVaapi ? "h264_vaapi" : (useNvenc ? "h264_nvenc" : "libx264");
+
+    const AVCodec* codec = avcodec_find_encoder_by_name(encoderName);
+    if (!codec && !useVaapi && !useNvenc)
         codec = avcodec_find_encoder(AV_CODEC_ID_H264);
     if (!codec) {
-        setError("H.264 encoder is not available");
+        setError("H.264 encoder is not available: " + config_.encoder);
         return false;
     }
 
@@ -204,18 +212,10 @@ bool OutputSession::openVideo()
     videoCodec_->height = config_.height;
     videoCodec_->time_base = { 1, config_.fps };
     videoCodec_->framerate = { config_.fps, 1 };
-    videoCodec_->pix_fmt = AV_PIX_FMT_YUV420P;
     videoCodec_->bit_rate = static_cast<int64_t>(config_.videoBitrateKbps) * 1000;
     videoCodec_->rc_max_rate = static_cast<int64_t>(config_.videoBitrateKbps) * 1000;
     videoCodec_->rc_buffer_size = config_.videoBitrateKbps * 2000;
     videoCodec_->gop_size = config_.fps * std::max(1, config_.keyframeInterval);
-    videoCodec_->max_b_frames = 2;
-    const unsigned int cores = std::thread::hardware_concurrency();
-    const long long pixelRate = static_cast<long long>(config_.width) * config_.height * config_.fps;
-    int threads = pixelRate > 1920LL * 1080 * 50 ? 8 : (pixelRate > 1920LL * 1080 * 35 ? 6 : 4);
-    threads = std::min(threads, static_cast<int>(std::max(2u, cores)));
-    videoCodec_->thread_count = threads;
-    videoCodec_->thread_type = FF_THREAD_SLICE;
     videoCodec_->flags |= AV_CODEC_FLAG_GLOBAL_HEADER;
     videoCodec_->color_range = AVCOL_RANGE_MPEG;
     videoCodec_->colorspace = AVCOL_SPC_BT709;
@@ -223,19 +223,89 @@ bool OutputSession::openVideo()
     videoCodec_->color_trc = AVCOL_TRC_BT709;
 
     AVDictionary* options = nullptr;
-    av_dict_set(&options, "preset", config_.preset.c_str(), 0);
-    av_dict_set(&options, "profile", "high", 0);
-    av_dict_set(&options, "keyint_min", std::to_string(videoCodec_->gop_size).c_str(), 0);
-    av_dict_set(&options, "sc_threshold", "0", 0);
-    av_dict_set(&options, "colorspace", "bt709", 0);
-    av_dict_set(&options, "color_primaries", "bt709", 0);
-    av_dict_set(&options, "color_trc", "bt709", 0);
-    av_dict_set(&options, "tune", "zerolatency", 0);
+
+    if (useVaapi) {
+        std::string devicePath;
+        for (int index = 128; index <= 132; ++index) {
+            const std::string candidate = "/dev/dri/renderD" + std::to_string(index);
+            std::error_code error;
+            if (std::filesystem::exists(candidate, error)) {
+                devicePath = candidate;
+                break;
+            }
+        }
+        if (devicePath.empty()) {
+            setError("No VAAPI render device found");
+            return false;
+        }
+
+        if (av_hwdevice_ctx_create(&hardwareDevice_, AV_HWDEVICE_TYPE_VAAPI,
+                devicePath.c_str(), nullptr, 0) < 0) {
+            setError("Cannot create VAAPI device");
+            return false;
+        }
+
+        hardwareFrames_ = av_hwframe_ctx_alloc(hardwareDevice_);
+        if (!hardwareFrames_) {
+            setError("Cannot allocate VAAPI frames");
+            return false;
+        }
+
+        auto* frames = reinterpret_cast<AVHWFramesContext*>(hardwareFrames_->data);
+        frames->format = AV_PIX_FMT_VAAPI;
+        frames->sw_format = AV_PIX_FMT_NV12;
+        frames->width = config_.width;
+        frames->height = config_.height;
+        frames->initial_pool_size = 4;
+        if (av_hwframe_ctx_init(hardwareFrames_) < 0) {
+            setError("Cannot initialize VAAPI frames");
+            return false;
+        }
+
+        videoCodec_->pix_fmt = AV_PIX_FMT_VAAPI;
+        videoCodec_->hw_frames_ctx = av_buffer_ref(hardwareFrames_);
+        videoCodec_->max_b_frames = 0;
+        videoCodec_->thread_count = 1;
+        av_dict_set(&options, "rc_mode", "CBR", 0);
+        av_dict_set(&options, "quality", "4", 0);
+        av_dict_set(&options, "profile", "high", 0);
+    } else if (useNvenc) {
+        videoCodec_->pix_fmt = AV_PIX_FMT_YUV420P;
+        videoCodec_->max_b_frames = 0;
+        videoCodec_->thread_count = 1;
+        av_dict_set(&options, "preset", "medium", 0);
+        av_dict_set(&options, "tune", "ll", 0);
+        av_dict_set(&options, "rc", "cbr", 0);
+        av_dict_set(&options, "zerolatency", "1", 0);
+        av_dict_set(&options, "delay", "0", 0);
+        av_dict_set(&options, "bf", "0", 0);
+        av_dict_set(&options, "profile", "high", 0);
+    } else {
+        videoCodec_->pix_fmt = AV_PIX_FMT_YUV420P;
+        videoCodec_->max_b_frames = 2;
+        const unsigned int cores = std::thread::hardware_concurrency();
+        const long long pixelRate = static_cast<long long>(config_.width) * config_.height * config_.fps;
+        int threads = pixelRate > 1920LL * 1080 * 50 ? 8 : (pixelRate > 1920LL * 1080 * 35 ? 6 : 4);
+        threads = std::min(threads, static_cast<int>(std::max(2u, cores)));
+        videoCodec_->thread_count = threads;
+        videoCodec_->thread_type = FF_THREAD_SLICE;
+        av_dict_set(&options, "preset", config_.preset.c_str(), 0);
+        av_dict_set(&options, "profile", "high", 0);
+        av_dict_set(&options, "keyint_min", std::to_string(videoCodec_->gop_size).c_str(), 0);
+        av_dict_set(&options, "sc_threshold", "0", 0);
+        av_dict_set(&options, "tune", "zerolatency", 0);
+    }
+
+    if (!useVaapi && !useNvenc) {
+        av_dict_set(&options, "colorspace", "bt709", 0);
+        av_dict_set(&options, "color_primaries", "bt709", 0);
+        av_dict_set(&options, "color_trc", "bt709", 0);
+    }
 
     const int result = avcodec_open2(videoCodec_, codec, &options);
     av_dict_free(&options);
     if (result < 0) {
-        setError("Cannot open H.264 encoder: " + ffError(result));
+        setError("Cannot open " + config_.encoder + " encoder: " + ffError(result));
         return false;
     }
 
@@ -247,13 +317,32 @@ bool OutputSession::openVideo()
     videoStream_->time_base = videoCodec_->time_base;
     avcodec_parameters_from_context(videoStream_->codecpar, videoCodec_);
 
-    videoFrame_ = av_frame_alloc();
-    videoFrame_->format = videoCodec_->pix_fmt;
-    videoFrame_->width = videoCodec_->width;
-    videoFrame_->height = videoCodec_->height;
-    if (av_frame_get_buffer(videoFrame_, 0) < 0) {
-        setError("Cannot allocate video frame");
-        return false;
+    if (useVaapi) {
+        softwareFrame_ = av_frame_alloc();
+        if (!softwareFrame_) {
+            setError("Cannot allocate software frame for VAAPI");
+            return false;
+        }
+        softwareFrame_->format = AV_PIX_FMT_NV12;
+        softwareFrame_->width = videoCodec_->width;
+        softwareFrame_->height = videoCodec_->height;
+        if (av_frame_get_buffer(softwareFrame_, 0) < 0) {
+            setError("Cannot allocate software frame for VAAPI");
+            return false;
+        }
+    } else {
+        videoFrame_ = av_frame_alloc();
+        if (!videoFrame_) {
+            setError("Cannot allocate video frame");
+            return false;
+        }
+        videoFrame_->format = videoCodec_->pix_fmt;
+        videoFrame_->width = videoCodec_->width;
+        videoFrame_->height = videoCodec_->height;
+        if (av_frame_get_buffer(videoFrame_, 0) < 0) {
+            setError("Cannot allocate video frame");
+            return false;
+        }
     }
     return true;
 }
@@ -415,36 +504,77 @@ void OutputSession::workerLoop()
 
 void OutputSession::encodeVideo(RawFrame& frame)
 {
-    if (!videoCodec_ || !videoFrame_)
+    if (!videoCodec_)
         return;
 
-    if (!scaler_ || scalerSourceWidth_ != frame.width || scalerSourceHeight_ != frame.height) {
+    const bool useVaapi = videoCodec_->pix_fmt == AV_PIX_FMT_VAAPI;
+    const AVPixelFormat targetFormat = useVaapi ? AV_PIX_FMT_NV12 : AV_PIX_FMT_YUV420P;
+
+    if (!scaler_ || scalerSourceWidth_ != frame.width || scalerSourceHeight_ != frame.height
+        || scalerFormat_ != static_cast<int>(targetFormat)) {
         if (scaler_)
             sws_freeContext(scaler_);
         scaler_ = sws_getContext(frame.width, frame.height, AV_PIX_FMT_RGBA,
-            config_.width, config_.height, AV_PIX_FMT_YUV420P,
+            config_.width, config_.height, targetFormat,
             SWS_BILINEAR, nullptr, nullptr, nullptr);
         scalerSourceWidth_ = frame.width;
         scalerSourceHeight_ = frame.height;
+        scalerFormat_ = static_cast<int>(targetFormat);
         if (!scaler_) {
             setError("Cannot create video scaler");
             return;
         }
     }
 
-    if (av_frame_make_writable(videoFrame_) < 0) {
-        setError("Video frame is not writable");
-        return;
-    }
-
     const uint8_t* sourceData[1] = { frame.data.data() };
     const int sourceStride[1] = { frame.width * 4 };
-    sws_scale(scaler_, sourceData, sourceStride, 0, frame.height,
-        videoFrame_->data, videoFrame_->linesize);
 
-    videoFrame_->pts = frame.pts;
+    int result = -1;
 
-    const int result = avcodec_send_frame(videoCodec_, videoFrame_);
+    if (useVaapi) {
+        if (!softwareFrame_ || !hardwareFrames_) {
+            setError("VAAPI frames are not initialized");
+            return;
+        }
+        if (av_frame_make_writable(softwareFrame_) < 0) {
+            setError("VAAPI software frame is not writable");
+            return;
+        }
+        sws_scale(scaler_, sourceData, sourceStride, 0, frame.height,
+            softwareFrame_->data, softwareFrame_->linesize);
+
+        AVFrame* hardware = av_frame_alloc();
+        if (!hardware) {
+            setError("Cannot allocate VAAPI frame");
+            return;
+        }
+        hardware->format = AV_PIX_FMT_VAAPI;
+        hardware->width = videoCodec_->width;
+        hardware->height = videoCodec_->height;
+        if (av_hwframe_get_buffer(hardwareFrames_, hardware, 0) < 0
+            || av_hwframe_transfer_data(hardware, softwareFrame_, 0) < 0) {
+            av_frame_free(&hardware);
+            setError("Cannot upload frame to VAAPI");
+            return;
+        }
+        hardware->pts = frame.pts;
+        result = avcodec_send_frame(videoCodec_, hardware);
+        av_frame_free(&hardware);
+    } else {
+        if (!videoFrame_) {
+            setError("Video frame is not allocated");
+            return;
+        }
+        if (av_frame_make_writable(videoFrame_) < 0) {
+            setError("Video frame is not writable");
+            return;
+        }
+        sws_scale(scaler_, sourceData, sourceStride, 0, frame.height,
+            videoFrame_->data, videoFrame_->linesize);
+        videoFrame_->pts = frame.pts;
+        result = avcodec_send_frame(videoCodec_, videoFrame_);
+    }
+
     if (result < 0) {
         setError("Cannot encode video frame: " + ffError(result));
         return;
@@ -580,8 +710,14 @@ void OutputSession::cleanup()
         avcodec_free_context(&audioCodec_);
     if (videoFrame_)
         av_frame_free(&videoFrame_);
+    if (softwareFrame_)
+        av_frame_free(&softwareFrame_);
     if (audioFrame_)
         av_frame_free(&audioFrame_);
+    if (hardwareFrames_)
+        av_buffer_unref(&hardwareFrames_);
+    if (hardwareDevice_)
+        av_buffer_unref(&hardwareDevice_);
     if (scaler_) {
         sws_freeContext(scaler_);
         scaler_ = nullptr;
@@ -599,6 +735,7 @@ void OutputSession::cleanup()
     headerWritten_ = false;
     scalerSourceWidth_ = 0;
     scalerSourceHeight_ = 0;
+    scalerFormat_ = -1;
 }
 
 }

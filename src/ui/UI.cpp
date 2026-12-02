@@ -5,6 +5,7 @@
 #include "core/Config.hpp"
 #include "core/Log.hpp"
 #include "core/Paths.hpp"
+#include "encode/Encoders.hpp"
 #include "stream/Twitch.hpp"
 #include "ui/PixelUI.hpp"
 
@@ -314,6 +315,7 @@ void UI::frame(Application& app, double delta)
     drawProperties(app);
     drawAudio(app);
     drawSettings(app);
+    drawSetupWizard(app);
     drawGoLive(app);
     drawRenameDialog(app);
     browser_.draw();
@@ -1380,6 +1382,53 @@ void UI::settingsEncoder(Application& app)
 {
     pixel::PixelSection("ENCODER");
 
+    const std::vector<EncoderOption> options = encoderOptions();
+    std::string codec = app.config().encoder.codec.empty() ? "auto" : app.config().encoder.codec;
+    const std::string currentLabel = codec == "auto" ? "AUTO (RECOMMENDED)" : encoderLabel(codec);
+    bool changed = false;
+
+    ImGui::TextColored(Muted, "VIDEO ENCODER");
+    ImGui::SetNextItemWidth(-1.0f);
+    if (ImGui::BeginCombo("##video_encoder", currentLabel.c_str())) {
+        if (ImGui::Selectable("AUTO (RECOMMENDED)", codec == "auto")) {
+            app.config().encoder.codec = "auto";
+            changed = true;
+        }
+        for (const EncoderOption& option : options) {
+            if (!option.available)
+                continue;
+            const std::string label = option.label + (option.hardware ? " [HW]" : " [CPU]");
+            if (ImGui::Selectable(label.c_str(), codec == option.id)) {
+                app.config().encoder.codec = option.id;
+                changed = true;
+            }
+        }
+        ImGui::EndCombo();
+    }
+
+    std::string detected;
+    for (const EncoderOption& option : options) {
+        if (!option.hardware || !option.available)
+            continue;
+        if (!detected.empty())
+            detected += " + ";
+        detected += option.label;
+    }
+    if (detected.empty())
+        ImGui::TextColored(Muted, "No hardware encoder detected. x264 will be used.");
+    else
+        ImGui::TextColored(Accent, "Detected hardware: %s", detected.c_str());
+
+    ImGui::SameLine();
+    if (pixel::PixelButton("DETECT###detect_encoders", ImVec2(94.0f, 24.0f),
+            pixel::ButtonStyle::Ghost, pixel::Icon::Refresh)) {
+        encoderOptions(true);
+        notify("Encoder detection refreshed", false);
+    }
+
+    if (codec != "auto" && !encoderAvailable(codec))
+        ImGui::TextColored(Warning, "Selected encoder is not available; x264 will be used.");
+
     const int suggested = std::clamp(
         static_cast<int>(std::lround((static_cast<double>(app.config().video.outputWidth)
             * app.config().video.outputHeight * app.config().video.fps * 7.0) / 100000.0 / 500.0) * 500),
@@ -1413,8 +1462,8 @@ void UI::settingsEncoder(Application& app)
     }
 
     ImGui::Dummy(ImVec2(0.0f, 4.0f));
-    bool changed = false;
 
+    const bool hardwareSelected = codec == "nvenc" || codec == "vaapi";
     const char* presets[] = { "ultrafast", "superfast", "veryfast", "faster", "fast", "medium", "slow", "slower" };
     int presetIndex = 2;
     for (int i = 0; i < 8; ++i) {
@@ -1423,12 +1472,14 @@ void UI::settingsEncoder(Application& app)
             break;
         }
     }
-    ImGui::TextColored(Muted, "X264 PRESET");
+    ImGui::BeginDisabled(hardwareSelected);
+    ImGui::TextColored(Muted, "X264 PRESET (CPU FALLBACK)");
     ImGui::SetNextItemWidth(200.0f);
     if (ImGui::Combo("##x264_preset", &presetIndex, presets, 8)) {
         app.config().encoder.preset = presets[presetIndex];
         changed = true;
     }
+    ImGui::EndDisabled();
 
     ImGui::TextColored(Muted, "VIDEO BITRATE");
     ImGui::SetNextItemWidth(-1.0f);
@@ -1641,6 +1692,19 @@ void UI::settingsControls(Application& app)
         paths::openPath(paths::recordingsDir());
 
     ImGui::Dummy(ImVec2(0.0f, 8.0f));
+    pixel::PixelSection("SETUP");
+    if (pixel::PixelButton("RUN SETUP WIZARD", ImVec2(210.0f, 30.0f), pixel::ButtonStyle::Secondary, pixel::Icon::Gear)) {
+        app.config().setupCompleted = false;
+        app.markDirty();
+        setupOpened_ = false;
+        setupRequested_ = true;
+        setupStep_ = 0;
+        setupApplied_ = false;
+        ImGui::CloseCurrentPopup();
+    }
+    pixel::PixelHelp("Reopens the first-run wizard for encoder detection, Twitch, video and audio.");
+
+    ImGui::Dummy(ImVec2(0.0f, 8.0f));
     pixel::PixelSection("CONSOLE MODE");
     pixel::PixelHelp("Vela also has a terminal setup screen: vela --console. It can edit the video, stream, audio and recording settings without starting the GUI.");
 }
@@ -1677,6 +1741,281 @@ void UI::settingsAbout(Application& app)
 
     ImGui::Dummy(ImVec2(0.0f, 8.0f));
     pixel::PixelHelp("Vela is MIT licensed. FFmpeg, x264, SDL2, Dear ImGui and the bundled fonts keep their own licenses. A binary linked with libx264 is GPL.");
+}
+
+void UI::drawSetupWizard(Application& app)
+{
+    if ((!app.config().setupCompleted || setupRequested_) && !setupOpened_) {
+        setupOpened_ = true;
+        setupFirstRun_ = !app.config().setupCompleted;
+        setupStep_ = 0;
+        setupApplied_ = false;
+        setupKey_ = app.config().stream.streamKey;
+        encoderOptions();
+        ImGui::OpenPopup("WELCOME TO VELA");
+    }
+
+    if (!setupOpened_)
+        return;
+
+    ImGui::SetNextWindowSize(ImVec2(720.0f, 610.0f), ImGuiCond_Appearing);
+    if (!ImGui::BeginPopupModal("WELCOME TO VELA", nullptr, ImGuiWindowFlags_NoSavedSettings))
+        return;
+
+    if (!setupApplied_) {
+        setupApplied_ = true;
+        if (setupFirstRun_) {
+            app.config().encoder.codec = "auto";
+            const int suggested = std::clamp(
+                static_cast<int>(std::lround((static_cast<double>(app.config().video.outputWidth)
+                    * app.config().video.outputHeight * app.config().video.fps * 7.0) / 100000.0 / 500.0) * 500),
+                1000, 12000);
+            app.config().encoder.videoBitrateKbps = suggested;
+            app.markDirty();
+        }
+        setupKey_ = app.config().stream.streamKey;
+    }
+
+    const ImVec2 logoPosition = ImGui::GetCursorScreenPos();
+    pixel::PixelLogo(ImGui::GetWindowDrawList(), logoPosition, 56.0f);
+    ImGui::Dummy(ImVec2(64.0f, 56.0f));
+    ImGui::SameLine();
+    ImGui::SetCursorPosY(ImGui::GetCursorPosY() + 2.0f);
+    ImGui::PushFont(pixel::fonts().logo);
+    ImGui::TextColored(Accent, "VELA");
+    ImGui::PopFont();
+    ImGui::SameLine();
+    const std::string stepLabel = "STEP " + std::to_string(setupStep_ + 1) + " / 5";
+    pixel::PixelBadge(stepLabel.c_str(), Accent2, false);
+    ImGui::TextColored(Muted, "FIRST RUN SETUP");
+
+    ImGui::Separator();
+
+    const float footerHeight = 46.0f;
+    ImGui::BeginChild("##setup_content", ImVec2(0.0f, -footerHeight), ImGuiChildFlags_None);
+
+    if (setupStep_ == 0) {
+        pixel::PixelSection("WELCOME");
+        ImGui::TextWrapped("Vela can detect a hardware encoder, pick a sensible bitrate, connect Twitch, "
+                           "and set up your audio before the first stream.");
+        ImGui::Dummy(ImVec2(0.0f, 4.0f));
+        ImGui::BulletText("NVIDIA NVENC or AMD/Intel VAAPI when available");
+        ImGui::BulletText("x264 fallback if hardware encoding is not usable");
+        ImGui::BulletText("Twitch stream key and channel");
+        ImGui::BulletText("Desktop and microphone devices");
+        ImGui::BulletText("1080p30 as a safe starting point");
+        ImGui::Dummy(ImVec2(0.0f, 8.0f));
+        pixel::PixelHelp("You can change every setting later. This wizard is only shown on the first run.");
+    } else if (setupStep_ == 1) {
+        pixel::PixelSection("VIDEO AND ENCODER");
+
+        const std::vector<EncoderOption> options = encoderOptions();
+        std::string codec = app.config().encoder.codec.empty() ? "auto" : app.config().encoder.codec;
+        const std::string currentLabel = codec == "auto" ? "AUTO (RECOMMENDED)" : encoderLabel(codec);
+
+        ImGui::TextColored(Muted, "VIDEO ENCODER");
+        ImGui::SetNextItemWidth(-1.0f);
+        if (ImGui::BeginCombo("##setup_encoder", currentLabel.c_str())) {
+            if (ImGui::Selectable("AUTO (RECOMMENDED)", codec == "auto")) {
+                app.config().encoder.codec = "auto";
+                app.markDirty();
+            }
+            for (const EncoderOption& option : options) {
+                if (!option.available)
+                    continue;
+                const std::string label = option.label + (option.hardware ? " [HW]" : " [CPU]");
+                if (ImGui::Selectable(label.c_str(), codec == option.id)) {
+                    app.config().encoder.codec = option.id;
+                    app.markDirty();
+                }
+            }
+            ImGui::EndCombo();
+        }
+
+        std::string detected;
+        for (const EncoderOption& option : options) {
+            if (!option.hardware || !option.available)
+                continue;
+            if (!detected.empty())
+                detected += " + ";
+            detected += option.label;
+        }
+        if (detected.empty())
+            ImGui::TextColored(Muted, "No hardware encoder detected on this machine. x264 will be used.");
+        else
+            ImGui::TextColored(Accent, "Detected: %s", detected.c_str());
+
+        ImGui::Dummy(ImVec2(0.0f, 6.0f));
+        ImGui::TextColored(Muted, "RESOLUTION");
+        const float presetWidth = (ImGui::GetContentRegionAvail().x - 16.0f) / 3.0f;
+        struct Preset {
+            const char* label;
+            int width;
+            int height;
+            int fps;
+        };
+        const Preset presets[] = {
+            { "720P30", 1280, 720, 30 },
+            { "1080P30", 1920, 1080, 30 },
+            { "1080P60", 1920, 1080, 60 }
+        };
+        for (int i = 0; i < 3; ++i) {
+            if (pixel::PixelButton(presets[i].label, ImVec2(presetWidth, 30.0f), pixel::ButtonStyle::Secondary)) {
+                app.config().video.canvasWidth = presets[i].width;
+                app.config().video.canvasHeight = presets[i].height;
+                app.config().video.outputWidth = presets[i].width;
+                app.config().video.outputHeight = presets[i].height;
+                app.config().video.fps = presets[i].fps;
+                app.config().encoder.videoBitrateKbps = std::clamp(
+                    static_cast<int>(std::lround((static_cast<double>(presets[i].width)
+                        * presets[i].height * presets[i].fps * 7.0) / 100000.0 / 500.0) * 500),
+                    1000, 12000);
+                app.markDirty();
+            }
+            if (i < 2)
+                ImGui::SameLine();
+        }
+
+        ImGui::Dummy(ImVec2(0.0f, 4.0f));
+        ImGui::Text("OUTPUT  %dx%d @ %d FPS", app.config().video.outputWidth,
+            app.config().video.outputHeight, app.config().video.fps);
+        ImGui::Text("BITRATE %d KBPS", app.config().encoder.videoBitrateKbps);
+        pixel::PixelHelp("Auto tries NVENC, then VAAPI, then x264. The encoder is opened for real before streaming starts, so a broken driver does not leave you with a black stream.");
+    } else if (setupStep_ == 2) {
+        pixel::PixelSection("TWITCH");
+        ImGui::TextWrapped("Connect your Twitch channel now, or skip and add the key later in Settings > Stream.");
+
+        if (pixel::PixelButton("OPEN TWITCH DASHBOARD", ImVec2(220.0f, 30.0f), pixel::ButtonStyle::Secondary, pixel::Icon::Link))
+            twitch::openStreamDashboard();
+        ImGui::SameLine();
+        if (pixel::PixelButton("PASTE KEY", ImVec2(140.0f, 30.0f), pixel::ButtonStyle::Secondary, pixel::Icon::Key)) {
+            char* clipboard = SDL_GetClipboardText();
+            if (clipboard) {
+                setupKey_ = trimCopy(clipboard);
+                SDL_free(clipboard);
+            }
+        }
+
+        ImGui::TextColored(Muted, "STREAM KEY");
+        ImGui::SetNextItemWidth(-1.0f);
+        inputString("##setup_stream_key", setupKey_,
+            showStreamKey_ ? 0 : ImGuiInputTextFlags_Password, "live_xxxxxxxx_xxxxxxxx");
+        pixel::PixelToggle("SHOW KEY", &showStreamKey_);
+
+        if (setupKey_.empty()) {
+            ImGui::TextColored(Muted, "No key yet. You can skip this step.");
+        } else if (twitch::looksLikeStreamKey(setupKey_)) {
+            ImGui::TextColored(Accent, "KEY FORMAT OK");
+        } else {
+            ImGui::TextColored(Warning, "KEY FORMAT LOOKS UNUSUAL");
+        }
+
+        ImGui::TextColored(Muted, "CHANNEL NAME (OPTIONAL)");
+        ImGui::SetNextItemWidth(-1.0f);
+        inputString("##setup_channel", app.config().stream.channel);
+        pixel::PixelHelp("The key is stored with owner-only permissions and is masked in logs and error messages.");
+    } else if (setupStep_ == 3) {
+        pixel::PixelSection("AUDIO");
+        const AudioDevices devices = app.audio().devices();
+        bool changed = false;
+
+        ImGui::TextColored(Accent2, "DESKTOP AUDIO");
+        changed |= deviceCombo("##setup_desktop", app.config().audio.desktopDevice, devices, false,
+            app.config().audio.desktopDevice);
+        float desktopVolume = app.config().audio.desktopVolume * 100.0f;
+        ImGui::SetNextItemWidth(-1.0f);
+        if (ImGui::SliderFloat("##setup_desktop_volume", &desktopVolume, 0.0f, 100.0f, "VOL % .0f%%")) {
+            app.config().audio.desktopVolume = desktopVolume / 100.0f;
+            changed = true;
+        }
+
+        ImGui::TextColored(Accent, "MICROPHONE");
+        changed |= deviceCombo("##setup_mic", app.config().audio.micDevice, devices, true,
+            app.config().audio.micDevice);
+        float micVolume = app.config().audio.micVolume * 100.0f;
+        ImGui::SetNextItemWidth(-1.0f);
+        if (ImGui::SliderFloat("##setup_mic_volume", &micVolume, 0.0f, 100.0f, "VOL % .0f%%")) {
+            app.config().audio.micVolume = micVolume / 100.0f;
+            changed = true;
+        }
+
+        ImGui::BeginDisabled(!app.audio().denoiseAvailable());
+        changed |= pixel::PixelToggle("NOISE SUPPRESSION", &app.config().audio.micDenoise);
+        ImGui::EndDisabled();
+
+        if (pixel::PixelButton("REFRESH DEVICES", ImVec2(180.0f, 30.0f), pixel::ButtonStyle::Secondary, pixel::Icon::Refresh)) {
+            app.audio().refreshDevices();
+            changed = true;
+        }
+
+        if (changed) {
+            app.audio().configure(app.config().audio);
+            app.markDirty();
+        }
+        pixel::PixelHelp("Desktop audio captures the monitor of the selected output. The microphone is mixed on top. Levels are shown in the mixer after setup.");
+    } else {
+        pixel::PixelSection("READY");
+        const std::string codec = app.config().encoder.codec == "auto"
+            ? "AUTO (" + autoEncoder() + ")"
+            : encoderLabel(app.config().encoder.codec);
+        ImGui::Text("ENCODER  %s", codec.c_str());
+        ImGui::Text("VIDEO    %dx%d @ %d FPS", app.config().video.outputWidth,
+            app.config().video.outputHeight, app.config().video.fps);
+        ImGui::Text("BITRATE  %d KBPS", app.config().encoder.videoBitrateKbps);
+        ImGui::Text("TWITCH   %s", setupKey_.empty() ? "not connected yet" : "key ready");
+        ImGui::Text("DESKTOP  %s", app.config().audio.desktopDevice.empty() ? "system default" : app.config().audio.desktopDevice.c_str());
+        ImGui::Text("MIC      %s", app.config().audio.micDevice.empty() ? "system default" : app.config().audio.micDevice.c_str());
+        ImGui::Dummy(ImVec2(0.0f, 8.0f));
+        ImGui::TextWrapped("You can change everything later in Settings. Press START VELA to open the main window.");
+    }
+
+    ImGui::EndChild();
+
+    ImGui::Separator();
+    auto finishSetup = [&](bool skipped) {
+        app.config().stream.streamKey = trimCopy(setupKey_);
+        app.config().setupCompleted = true;
+        SceneData* scene = app.activeScene();
+        if (scene && scene->sources.empty()) {
+            SourceData source = ConfigStore::makeSource(SourceType::Screen,
+                app.config().video.canvasWidth, app.config().video.canvasHeight);
+            source.settings.captureFps = app.config().video.fps;
+            scene->sources.push_back(std::move(source));
+        }
+        app.audio().configure(app.config().audio);
+        app.markDirty();
+        app.saveConfig();
+        setupOpened_ = false;
+        setupRequested_ = false;
+        notify(skipped ? "Setup skipped. You can run it again in Settings > Controls." : "Setup complete", false);
+        ImGui::CloseCurrentPopup();
+    };
+
+    if (setupStep_ > 0) {
+        if (pixel::PixelButton("BACK", ImVec2(100.0f, 32.0f), pixel::ButtonStyle::Secondary, pixel::Icon::Up))
+            --setupStep_;
+        ImGui::SameLine();
+    }
+
+    if (setupStep_ < 4) {
+        if (pixel::PixelButton("NEXT", ImVec2(130.0f, 32.0f), pixel::ButtonStyle::Primary, pixel::Icon::Play)) {
+            if (setupStep_ == 2)
+                app.config().stream.streamKey = trimCopy(setupKey_);
+            ++setupStep_;
+        }
+    } else {
+        if (pixel::PixelButton("START VELA", ImVec2(170.0f, 32.0f), pixel::ButtonStyle::Primary, pixel::Icon::Check))
+            finishSetup(false);
+    }
+
+    ImGui::SameLine();
+    if (pixel::PixelButton("SKIP SETUP", ImVec2(140.0f, 32.0f), pixel::ButtonStyle::Ghost))
+        finishSetup(true);
+
+    ImGui::SameLine();
+    ImGui::TextColored(Muted, "Saved automatically");
+
+    ImGui::EndPopup();
 }
 
 void UI::drawGoLive(Application& app)

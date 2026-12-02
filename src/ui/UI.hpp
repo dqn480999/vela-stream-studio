@@ -32,6 +32,7 @@ private:
     void drawProperties(Application& app);
     void drawAudio(Application& app);
     void drawSettings(Application& app);
+    void drawSetupWizard(Application& app);
     void drawGoLive(Application& app);
     void drawRenameDialog(Application& app);
     void drawNotifications();
@@ -70,6 +71,12 @@ private:
     bool settingsRequested_ = false;
     bool goLiveRequested_ = false;
     bool renameRequested_ = false;
+    bool setupRequested_ = false;
+    bool setupOpened_ = false;
+    int setupStep_ = 0;
+    std::string setupKey_;
+    bool setupApplied_ = false;
+    bool setupFirstRun_ = true;
     int settingsCategory_ = 0;
     int settingsCategoryRequest_ = -1;
 

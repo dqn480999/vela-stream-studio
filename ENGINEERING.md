@@ -1,4 +1,4 @@
-# Handoff notes
+# Engineering notes
 
 This is the working note for whoever picks the project up next. It covers what
 exists, how it fits together, what was tested, and where the rough edges are.
@@ -11,7 +11,7 @@ exists, how it fits together, what was tested, and where the rough edges are.
 - PulseAudio / PipeWire for audio
 - RNNoise optional
 - MIT for the project, third-party licenses listed in the README
-- Version 0.2.1
+- Version 0.3.0
 
 Vela is not an OBS fork. It is a small app with one window and a limited set of
 sources. The code is intentionally comment-free. Design notes live here.
@@ -39,6 +39,11 @@ GTX 970, X11, PipeWire, one analog output, and one analog input.
 - Idle CPU around 36% of one core at 1080p30 with display capture
 - Memory at 1080p30: about 145 MB RSS idle (110 MB PSS), about 290 MB peak while
   recording, about 165 MB after stopping, about 29 MB in console mode
+- Hardware encoder detection: NVENC and VAAPI are opened with a small probe before
+  they are offered. On this machine both probes fail (NVIDIA driver API mismatch
+  and no VAAPI driver), so the automatic choice falls back to x264.
+- First-run wizard: encoder detection, resolution presets, suggested bitrate,
+  Twitch key, audio devices, and final summary
 
 Not tested:
 
@@ -134,7 +139,8 @@ src/scene/SceneRuntime.*     runtime source lifetime
 src/audio/PulseDevices.*     sink/source enumeration
 src/audio/Denoiser.*         RNNoise wrapper
 src/audio/AudioEngine.*      capture threads, mixer, levels, sinks
-src/encode/OutputSession.*   encoder, muxer, writer thread
+src/encode/Encoders.*        NVENC/VAAPI/x264 probing and fallback order
+src/encode/OutputSession.*   encoder, muxer, writer thread, VAAPI upload path
 src/stream/Twitch.*          ingest list, URL building, dashboard/chat
 src/stream/StreamController.* stream and recording sessions
 src/ui/UI.*                  ImGui windows and actions
@@ -189,12 +195,23 @@ is no adaptive resampling, so long sessions can drift.
 
 - `OutputSession` opens an FLV context for RTMP and lets FFmpeg infer the format
   from the extension for files.
-- Video uses libx264, YUV420P, BT.709, global header, and the bitrate from the
-  config. GOP is `fps * keyframeInterval`.
-- x264 uses sliced threading and a low-latency tune for recording as well as
-  streaming. The thread count is 4 for 1080p30 and below, 6 for moderate rates,
-  and 8 for 1080p60 and 1440p. This keeps the recording memory peak around
-  290 MB at 1080p30 instead of roughly 1 GB with unrestricted frame threading.
+- Video uses an H.264 encoder selected by id: `x264`, `nvenc`, or `vaapi`. The
+  id is resolved through `encoderFallbacks()` before a session starts. `auto`
+  tries available hardware first and always ends at x264.
+- Encoder probing opens each hardware encoder with a 1280x720 test context, so a
+  driver mismatch is caught before it reaches the stream. The probe result is
+  cached until the user presses Detect again.
+- x264 uses YUV420P, BT.709, global header, sliced threading, and a low-latency
+  tune for recording as well as streaming. The thread count is 4 for 1080p30 and
+  below, 6 for moderate rates, and 8 for 1080p60 and 1440p.
+- NVENC uses YUV420P input, `preset=medium`, `tune=ll`, CBR, zero latency, and no
+  B-frames.
+- VAAPI creates an `AVHWDeviceContext` and `AVHWFramesContext` with NV12 software
+  frames. `encodeVideo` scales RGBA to NV12, uploads with
+  `av_hwframe_transfer_data`, and sends the VAAPI frame. The hardware frame is
+  allocated per encoder call and freed after `avcodec_send_frame`.
+- The recording memory peak is about 290 MB at 1080p30 with x264. Hardware
+  encoders use less system RAM but depend on the driver and FFmpeg build.
 - Audio is AAC, FLTP, 48 kHz stereo, 1024-sample frames.
 - Video time base is `1/fps`; audio is `1/sampleRate`. Packets are rescaled to
   the stream time base before writing.
@@ -236,6 +253,12 @@ is no adaptive resampling, so long sessions can drift.
 - The file picker is part of the app. There is no GTK or portal dependency.
 - The window icon is generated as a 16x16 pixel grid in `Application.cpp`.
   `data/vela.svg` uses the same design.
+- The first-run wizard is `drawSetupWizard`. It opens while
+  `setupCompleted == false`. `ConfigStore::load` treats a missing field as true
+  so old configs do not see the wizard again. The wizard can be reopened from
+  Settings > Controls.
+- The wizard applies `encoder.codec = "auto"` and a suggested bitrate on a new
+  install only. A rerun keeps the user's current values.
 
 ## Console mode
 
@@ -257,12 +280,13 @@ If you add a config field, update `ConsoleApp` as well as the GUI and
 `AppConfig` contains:
 
 - `video`: canvas size, output size, fps
-- `encoder`: x264 preset, video bitrate, keyframe interval, audio bitrate
+- `encoder`: codec id (`auto`, `x264`, `nvenc`, `vaapi`), x264 preset, video
+  bitrate, keyframe interval, audio bitrate
 - `stream`: ingest id, custom ingest URL, stream key, channel name
 - `record`: folder and format
 - `audio`: desktop and microphone device names, volumes, mutes, denoise
 - `scenes`: scene id, name, background, sources
-- `activeSceneId`
+- `activeSceneId`, `setupCompleted`
 
 Source fields:
 
@@ -305,7 +329,6 @@ not implemented.
 ## Known limitations
 
 - No Wayland capture
-- No NVENC or VAAPI
 - No scene transitions, media, browser, text, or filter sources
 - Window capture does not reattach after the window is recreated
 - Audio drift is not corrected
@@ -349,7 +372,7 @@ ffprobe -v error \
 ## Release notes
 
 - The repository is public at `https://github.com/dqn480999/vela-stream-studio`.
-- Current release tag is `v0.2.1`.
+- Current release tag is `v0.3.0`.
 - Do not commit `build/`, recordings, local configs, or logs.
 - `.gitignore` covers the usual artifacts. `.gitattributes` marks the vendored
   Dear ImGui tree so GitHub does not count it as first-party code.
@@ -362,10 +385,11 @@ ffprobe -v error \
 
 ## Notes for the next person
 
-The weakest parts are audio clock drift, synchronous readback, and the lack of
-NVENC/VAAPI. Those are the first things worth improving. Wayland capture would
-need a different pipeline (PipeWire screencast or the xdg-desktop-portal), not
-a small patch.
+The weakest parts are audio clock drift and synchronous readback. Hardware
+encoding is implemented but only the x264 path has been exercised on this
+machine; NVENC and VAAPI still need testing on working drivers. Wayland capture
+would need a different pipeline (PipeWire screencast or the xdg-desktop-portal),
+not a small patch.
 
 The most fragile piece is window capture. Test it after any XComposite change
 and on a system with a compositing window manager. The mask-zero fallback is

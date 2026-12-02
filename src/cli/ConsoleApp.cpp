@@ -4,6 +4,7 @@
 #include "capture/X11Info.hpp"
 #include "core/Log.hpp"
 #include "core/Paths.hpp"
+#include "encode/Encoders.hpp"
 #include "stream/Twitch.hpp"
 
 #include <algorithm>
@@ -177,7 +178,8 @@ void ConsoleApp::printMenu()
 void ConsoleApp::printSummary()
 {
     std::cout << "  " << tint(kDim) << "VIDEO    " << tint(kReset) << durationLabel(config_) << "\n";
-    std::cout << "  " << tint(kDim) << "ENCODER  " << tint(kReset) << config_.encoder.preset
+    std::cout << "  " << tint(kDim) << "ENCODER  " << tint(kReset)
+              << encoderLabel(config_.encoder.codec) << " / " << config_.encoder.preset
               << " / " << config_.encoder.videoBitrateKbps << " kbps\n";
     std::cout << "  " << tint(kDim) << "STREAM   " << tint(kReset)
               << twitch::ingestUrl(config_.stream) << "  //  key " << maskKey(config_.stream.streamKey) << "\n";
@@ -257,6 +259,25 @@ void ConsoleApp::encoderMenu()
     else
         config_.encoder.videoBitrateKbps = readInt("Video bitrate (kbps)",
             config_.encoder.videoBitrateKbps, 1000, 20000);
+
+    const std::vector<EncoderOption> encoders = encoderOptions();
+    std::cout << "  Video encoder:\n";
+    std::cout << "    " << tint(kMint) << "[0]" << tint(kReset) << " Auto (recommended)\n";
+    for (size_t i = 0; i < encoders.size(); ++i) {
+        const EncoderOption& option = encoders[i];
+        if (!option.available)
+            continue;
+        std::cout << "    " << tint(kMint) << "[" << (i + 1) << "]" << tint(kReset)
+                  << " " << option.label << (option.hardware ? " [HW]" : " [CPU]") << "\n";
+    }
+    const int encoderChoice = readInt("Encoder", 0, 0, static_cast<int>(encoders.size()));
+    if (encoderChoice == 0) {
+        config_.encoder.codec = "auto";
+    } else if (static_cast<size_t>(encoderChoice) <= encoders.size()) {
+        const EncoderOption& option = encoders[static_cast<size_t>(encoderChoice - 1)];
+        if (option.available)
+            config_.encoder.codec = option.id;
+    }
 
     std::cout << "  Presets: ultrafast, superfast, veryfast, faster, fast, medium, slow, slower\n";
     const std::string preset = readLine("x264 preset [" + config_.encoder.preset + "]: ");

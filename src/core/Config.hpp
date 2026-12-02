@@ -63,6 +63,7 @@ struct VideoSettings {
 };
 
 struct EncoderSettings {
+    std::string codec = "auto";
     std::string preset = "veryfast";
     int videoBitrateKbps = 6000;
     int keyframeInterval = 2;
@@ -101,6 +102,7 @@ struct AppConfig {
     AudioSettings audio;
     std::vector<SceneData> scenes;
     std::string activeSceneId;
+    bool setupCompleted = false;
     bool saveOnExit = true;
 };
 

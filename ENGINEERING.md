@@ -1,7 +1,10 @@
 # Engineering notes
 
-This is the working note for whoever picks the project up next. It covers what
-exists, how it fits together, what was tested, and where the rough edges are.
+This is the engineering note for the project. It covers what exists, how it fits
+together, what was tested, and where the rough edges are.
+
+Related documents: `README.md`, `DISTRIBUTION.md`, `THIRD_PARTY_NOTICES.md`,
+`CONTRIBUTING.md`, `SECURITY.md`.
 
 ## State
 

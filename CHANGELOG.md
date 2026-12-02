@@ -1,5 +1,13 @@
 # Changelog
 
+## Unreleased
+
+- Added DISTRIBUTION.md, THIRD_PARTY_NOTICES.md, CONTRIBUTING.md, and SECURITY.md
+- Reworked README with scope, validation status, limitations, and distribution
+  terms
+- Documented the exact dependency licenses and versions used for testing
+- Added a packaging and license checklist for binary distributions
+
 ## 0.3.0
 
 - Hardware H.264 encoding: NVIDIA NVENC, AMD/Intel VAAPI, and x264 fallback
